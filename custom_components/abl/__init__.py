@@ -49,11 +49,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime_data
     try:
-        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-        # During initial startup this waits for the HA-started event. On a
-        # config-entry reload hass.is_running is already true, so RS485 starts
-        # immediately without waiting for an event that has already fired.
+        # Register the one-shot listener before forwarding platforms. Platform
+        # setup can yield to the event loop; registering afterwards risks missing
+        # homeassistant_started and leaving the receiver idle forever.
         runtime_data["start_unsub"] = _schedule_receiver_start(hass, receiver)
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         if runtime_data["start_unsub"] is not None:
             runtime_data["start_unsub"]()
