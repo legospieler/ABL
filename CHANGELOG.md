@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-dev10
+
+- Use the same precise 0.1 A registers 0x0030–0x0032 for per-phase current sensors and total power calculation.
+- Display sub-ampere phase currents instead of truncating them to whole amperes.
+- Treat the ABL 0x03E8 sentinel and values above 80.0 A as unavailable for each phase.
+
+
 ## 0.1.0-dev9
 
 - Add the calculated Gesamt-Ladeleistung sensor in kW using the precise 0.1 A phase-current registers 0x0030–0x0032.
