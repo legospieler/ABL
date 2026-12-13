@@ -8,7 +8,10 @@ from abl.serial import (
     AblSerialReceiver,
     ModbusAsciiParser,
     build_read_holding_registers_request,
+    build_write_current_request,
     decode_read_holding_registers_response,
+    decode_write_multiple_registers_response,
+    encode_current_setpoint,
 )
 
 
@@ -177,3 +180,66 @@ async def test_receiver_skips_late_response_from_another_register_block() -> Non
 
     assert receiver.registers[0x000F] == 0x0F3F
     assert receiver.successful_responses == 1
+
+
+
+def test_current_setpoint_encoding_includes_zero_amp_special_case() -> None:
+    """Zero amps maps to ABL's special duty-cycle value, not a UI minimum."""
+    assert encode_current_setpoint(0) == 0x03E8
+    assert encode_current_setpoint(1) == 16
+    assert encode_current_setpoint(10) == 166
+
+
+def test_write_current_request_uses_function_16_and_register_0014() -> None:
+    """Current writes use one holding register at 0x0014 with a valid LRC."""
+    assert build_write_current_request(0) == b":0110001400010203E8ED\r\n"
+    assert build_write_current_request(10) == b":0110001400010200A632\r\n"
+
+
+def test_write_current_rejects_negative_and_non_integer_values() -> None:
+    with pytest.raises(ValueError):
+        build_write_current_request(-1)
+    with pytest.raises(ValueError):
+        build_write_current_request(1.5)  # type: ignore[arg-type]
+
+
+def test_decode_function_16_acknowledgement() -> None:
+    decode_write_multiple_registers_response(
+        b">011000140001DA\r\n",
+        expected_address=1,
+        expected_register=0x0014,
+    )
+    with pytest.raises(ValueError):
+        decode_write_multiple_registers_response(
+            b">011000150001D9\r\n",
+            expected_address=1,
+            expected_register=0x0014,
+        )
+
+
+@pytest.mark.asyncio
+async def test_receiver_writes_zero_amp_and_updates_only_after_ack() -> None:
+    """The confirmed 0 A command uses the special value and preserves state."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.registers[0x000F] = 0x0F3F  # 16 A hardware maximum
+    receiver.status = "connected"
+    reader = FakeReader(b">011000140001DA\r\n")
+    writer = FakeWriter()
+    receiver._reader, receiver._writer = reader, writer
+
+    assert await receiver.async_write_current(0) is True
+    assert writer.writes == [build_write_current_request(0)]
+    assert receiver.current_setpoint == 0
+
+
+@pytest.mark.asyncio
+async def test_receiver_rejects_setpoint_above_hardware_maximum_without_writing() -> None:
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.registers[0x000F] = 0x0F3F  # 16 A hardware maximum
+    receiver.status = "connected"
+    writer = FakeWriter()
+    receiver._reader, receiver._writer = FakeReader(b""), writer
+
+    with pytest.raises(ValueError, match="exceeds hardware maximum"):
+        await receiver.async_write_current(17)
+    assert writer.writes == []
