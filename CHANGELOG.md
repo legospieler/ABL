@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-dev3
+
+- Replace 50 ms idle-gap grouping with an incremental Modbus ASCII frame parser.
+- Detect start marker, CRLF terminator, ASCII-hex payload and validate LRC.
+- Handle fragmented and concatenated serial reads; reject invalid frames.
+- Expose valid and invalid frame counters and the last valid frame.
+- Keep serial communication read-only.
+
 ## 0.1.0-dev2
 
 - Add read-only RS485 serial reception using Home Assistant's serialx runtime.
