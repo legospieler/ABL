@@ -10,16 +10,13 @@ from typing import Any
 
 from serialx import Parity, SerialException, StopBits, open_serial_connection
 
-from .const import (
-    DEFAULT_DEVICE_ADDRESS,
-    DEFAULT_POLL_INTERVAL,
-    REGISTER_BLOCKS,
-    RESPONSE_TIMEOUT,
-    STALE_INPUT_TIMEOUT,
-)
-
 _LOGGER = logging.getLogger(__name__)
 READ_SIZE = 256
+DEFAULT_DEVICE_ADDRESS = 1
+DEFAULT_POLL_INTERVAL = 1.0
+REGISTER_BLOCKS = ((0x002E, 5), (0x0033, 3))
+RESPONSE_TIMEOUT = 1.0
+STALE_INPUT_TIMEOUT = 0.05
 FRAME_START = ord(":")
 FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
