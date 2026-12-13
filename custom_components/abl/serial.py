@@ -15,7 +15,7 @@ _LOGGER = logging.getLogger(__name__)
 READ_SIZE = 256
 RECONNECT_DELAY = 5.0
 FRAME_START = ord(":")
-FRAME_END = b"\\r\\n"
+FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
 
 
