@@ -12,7 +12,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .current import decode_phase_current
+from .current import decode_hardware_max_current, decode_phase_current
 from .serial import AblSerialReceiver
 
 STATUS_LABELS = {
@@ -30,7 +30,7 @@ IEC_STATES = {
     0xC4: "C",
     0xF7: "D",
 }
-RAW_REGISTER_ADDRESSES = (0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035)
+RAW_REGISTER_ADDRESSES = (0x000F, 0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035)
 
 
 async def async_setup_entry(
@@ -45,6 +45,7 @@ async def async_setup_entry(
         AblWallboxStateSensor(entry, receiver),
         AblIecStateSensor(entry, receiver),
         AblDutyCycleSensor(entry, receiver),
+        AblHardwareMaxCurrentSensor(entry, receiver),
         AblPhaseCurrentSensor(entry, receiver, 1),
         AblPhaseCurrentSensor(entry, receiver, 2),
         AblPhaseCurrentSensor(entry, receiver, 3),
@@ -186,6 +187,32 @@ class AblDutyCycleSensor(AblBaseSensor):
     def extra_state_attributes(self) -> dict[str, object]:
         return {"Quellregister": "0x002F", "Skalierung": "0,1 % pro Bitwert"}
 
+
+class AblHardwareMaxCurrentSensor(AblBaseSensor):
+    """Expose the configured hardware maximum current from register 0x000F."""
+
+    _attr_name = "Hardware-Maximalstrom"
+    _attr_icon = "mdi:current-ac"
+    _attr_device_class = SensorDeviceClass.CURRENT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+
+    def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver) -> None:
+        super().__init__(entry, receiver, "hardware_max_current")
+
+    @property
+    def native_value(self) -> int | None:
+        return decode_hardware_max_current(self._receiver.registers)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        raw = self._receiver.registers.get(0x000F)
+        return {
+            "Quellregister": "0x000F",
+            "Rohwert": f"0x{raw:04X}" if raw is not None else None,
+            "Umrechnung": "round(Rohwert / 244)",
+            "Aktualisierung": "Automatisch bei jedem RS485-Abfragezyklus",
+        }
 
 class AblPhaseCurrentSensor(AblBaseSensor):
     """Expose the measured current for one of the three AC phases.
