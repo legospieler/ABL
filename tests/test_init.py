@@ -62,9 +62,7 @@ async def test_pending_start_watcher_can_be_cancelled_on_unload() -> None:
     hass = FakeHass(is_running=False)
     receiver = Mock()
 
-    cancel_watcher = _schedule_receiver_start(
-        hass, receiver, poll_interval=0.001
-    )
+    cancel_watcher = _schedule_receiver_start(hass, receiver, poll_interval=0.001)
     cancel_watcher()
     await asyncio.sleep(0.005)
 
