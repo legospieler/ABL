@@ -55,7 +55,7 @@ class FakeWriter:
 
 def test_abl_response_uses_greater_than_start_marker() -> None:
     """ABL replies use > even though master requests use :."""
-    frame = b">0103063300A1646464F6\\r\\n"
+    frame = b">0103063300A1646464F6\r\n"
     assert decode_read_holding_registers_response(
         frame, expected_address=1, expected_count=3
     ) == [0x3300, 0xA164, 0x6464]
