@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
-
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import Event, HomeAssistant
@@ -30,7 +28,7 @@ def _schedule_receiver_start(
     def _start_receiver(_event: Event) -> None:
         receiver.start(hass.async_create_task)
 
-    return hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _start_receiver)
+    return hass.bus.async_listen_once("homeassistant_started", _start_receiver)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
