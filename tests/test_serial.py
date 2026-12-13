@@ -232,7 +232,7 @@ async def test_receiver_writes_zero_amp_and_updates_only_after_ack() -> None:
 
 
 @pytest.mark.asyncio
-async def test_receiver_rejects_setpoint_above_hardware_maximum_without_writing() -> None:
+async def test_receiver_rejects_setpoint_above_maximum_without_writing() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
     receiver.registers[0x000F] = 0x0F3F  # 16 A hardware maximum
     receiver.status = "connected"
