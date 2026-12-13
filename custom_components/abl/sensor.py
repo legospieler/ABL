@@ -214,6 +214,7 @@ class AblHardwareMaxCurrentSensor(AblBaseSensor):
             "Aktualisierung": "Automatisch bei jedem RS485-Abfragezyklus",
         }
 
+
 class AblPhaseCurrentSensor(AblBaseSensor):
     """Expose the measured current for one of the three AC phases.
 
