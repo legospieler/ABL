@@ -48,8 +48,6 @@ async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
     bus.add_receiver("first", first)
     bus.add_receiver("second", second)
 
-    current_address = 0
-
     async def record_read(_reader, _writer, start, _count, address):
         calls.append((address, start))
 
@@ -111,9 +109,9 @@ def test_duplicate_registration_and_modbus_addresses_are_rejected() -> None:
     bus = AblSerialBus("/dev/ttyUSB0", 38400)
     bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1))
     with pytest.raises(ValueError, match="Duplicate wallbox"):
-        bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=2))
+        bus.add_receiver(\n            "one", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=2)\n        )
     with pytest.raises(ValueError, match="already in use"):
-        bus.add_receiver("two", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1))
+        bus.add_receiver(\n            "two", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)\n        )
 
 
 def test_receiver_added_after_connect_inherits_shared_stream() -> None:
