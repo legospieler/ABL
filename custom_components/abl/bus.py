@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import serial_asyncio_fast as serial_asyncio
@@ -81,7 +82,7 @@ class AblSerialBus:
             try:
                 for receiver in self.receivers:
                     receiver._set_status("connecting")
-                _, writer = await self._connection_factory(
+                reader, writer = await self._connection_factory(
                     url=self.device,
                     baudrate=self.baudrate,
                     bytesize=8,
@@ -89,18 +90,12 @@ class AblSerialBus:
                     stopbits=1,
                     timeout=1,
                 )
-                reader = _[0] if isinstance(_, tuple) else None
-                # open_serial_connection returns (reader, writer).
-                if reader is None:
-                    raise OSError("Serial backend returned no reader")
                 for receiver in self.receivers:
                     receiver._reader = reader
                     receiver._writer = writer
                     receiver._set_status("connected")
                 while not self._stopping:
                     for receiver in self.receivers:
-                        if receiver not in self.receivers:
-                            continue
                         for start, count in REGISTER_BLOCKS:
                             try:
                                 await receiver._read_register_block(
@@ -115,12 +110,8 @@ class AblSerialBus:
                                     err,
                                 )
                                 receiver._set_status("error", str(err))
-                                # A failed slave must not prevent the next address
-                                # from being polled during this cycle.
                                 break
-                        receiver.last_poll = __import__("datetime").datetime.now(
-                            __import__("datetime").UTC
-                        ).isoformat()
+                        receiver.last_poll = datetime.now(UTC).isoformat()
                         receiver._notify()
                     await asyncio.sleep(self._poll_interval)
             except asyncio.CancelledError:
