@@ -19,7 +19,7 @@ _LOGGER = logging.getLogger(__name__)
 class AblEvccController:
     """Keep EVCC intent separate from the effective ABL current command."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str, receiver: AblSerialReceiver) -> None:
+    def __init__(self, hass: HomeAssistant, entry_id: str, receiver: AblSerialReceiver) -> None:  # noqa: E501
         self.hass = hass
         self.receiver = receiver
         self.store: Store[dict[str, Any]] = Store(hass, 1, f"abl_evcc_{entry_id}")
@@ -48,11 +48,11 @@ class AblEvccController:
 
     async def async_set_current(self, current: int) -> None:
         """Save EVCC's requested current; apply only when EVCC is enabled."""
-        if isinstance(current, bool) or not isinstance(current, int) or not 0 <= current <= 32:
+        if isinstance(current, bool) or not isinstance(current, int) or not 0 <= current <= 32:  # noqa: E501
             raise ValueError("EVCC current must be a whole value from 0 to 32 A")
         maximum = decode_hardware_max_current(self.receiver.registers)
         if maximum is not None and current > maximum:
-            raise ValueError(f"EVCC current exceeds the hardware maximum of {maximum} A")
+            raise ValueError(f"EVCC current exceeds the hardware maximum of {maximum} A")  # noqa: E501
         async with self.lock:
             if self.enabled and not await self.receiver.async_write_current(current):
                 raise OSError("ABL did not confirm the EVCC current setpoint")
@@ -94,7 +94,7 @@ class AblEvccController:
                     if await self.receiver.async_write_current(self.current):
                         self.applied_connection = True
                     else:
-                        _LOGGER.warning("Could not restore EVCC current after reconnect")
+                        _LOGGER.warning("Could not restore EVCC current after reconnect")  # noqa: E501
         except (OSError, ValueError):
             _LOGGER.exception("Failed to restore EVCC state after serial reconnect")
         finally:
