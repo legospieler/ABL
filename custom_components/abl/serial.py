@@ -14,7 +14,8 @@ _LOGGER = logging.getLogger(__name__)
 READ_SIZE = 256
 DEFAULT_DEVICE_ADDRESS = 1
 DEFAULT_POLL_INTERVAL = 1.0
-REGISTER_BLOCKS = ((0x002E, 5), (0x0033, 3))
+# Register 0x000F contains the hardware current limit; read its five-register block.
+REGISTER_BLOCKS = ((0x000F, 5), (0x002E, 5), (0x0033, 3))
 RESPONSE_TIMEOUT = 1.0
 FRAME_STARTS = (ord(":"), ord(">"))
 FRAME_END = b"\r\n"
