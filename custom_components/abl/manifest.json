@@ -1,11 +1,13 @@
 {
   "domain": "abl",
   "name": "ABL eMH1",
-  "codeowners": ["@LegoSpieler"],
+  "codeowners": [
+    "@LegoSpieler"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/legospieler/ABL",
   "integration_type": "device",
   "iot_class": "local_polling",
   "requirements": [],
-  "version": "0.1.0-dev4"
+  "version": "0.1.0-dev5"
 }

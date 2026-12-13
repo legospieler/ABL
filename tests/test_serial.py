@@ -1,8 +1,11 @@
 """Tests for ABL Modbus ASCII requests, responses and register decoding."""
 
+import asyncio
+
 import pytest
 
 from abl.serial import (
+    AblSerialReceiver,
     ModbusAsciiParser,
     build_read_holding_registers_request,
     decode_read_holding_registers_response,
@@ -14,7 +17,48 @@ def make_response(address: int, values: list[int]) -> bytes:
     data = b"".join(value.to_bytes(2, "big") for value in values)
     pdu = bytes((address, 0x03, len(data))) + data
     lrc = (-sum(pdu)) & 0xFF
-    return b":" + (pdu + bytes((lrc,))).hex().upper().encode() + b"\r\n"
+    return b">" + (pdu + bytes((lrc,))).hex().upper().encode() + b"\r\n"
+
+
+class FakeReader:
+    """Return one prepared response."""
+
+    def __init__(self, response: bytes) -> None:
+        self.response = response
+
+    async def read(self, _size: int) -> bytes:
+        response, self.response = self.response, b""
+        if response:
+            return response
+        await asyncio.sleep(10)
+        return b""
+
+
+class FakeWriter:
+    """Capture writes without a physical serial port."""
+
+    def __init__(self) -> None:
+        self.writes: list[bytes] = []
+
+    def write(self, data: bytes) -> None:
+        self.writes.append(data)
+
+    async def drain(self) -> None:
+        return
+
+    def close(self) -> None:
+        return
+
+    async def wait_closed(self) -> None:
+        return
+
+
+def test_abl_response_uses_greater_than_start_marker() -> None:
+    """ABL replies use > even though master requests use :."""
+    frame = b">0103063300A1646464F6\r\n"
+    assert decode_read_holding_registers_response(
+        frame, expected_address=1, expected_count=3
+    ) == [0x3300, 0xA164, 0x6464]
 
 
 def test_read_requests_use_documented_register_blocks() -> None:
@@ -56,6 +100,44 @@ def test_parser_handles_fragmented_and_concatenated_frames() -> None:
     assert parser.feed(frame[:7]) == []
     assert parser.feed(frame[7:] + frame) == [frame, frame]
     assert parser.invalid_frames == 0
+
+
+def test_parser_rejects_bad_lrc_and_recovers() -> None:
+    parser = ModbusAsciiParser()
+    valid = make_response(1, [0x1234])
+    invalid = valid[:-4] + b"00\r\n"
+    assert parser.feed(invalid + valid) == [valid]
+    assert parser.invalid_frames == 1
+
+
+def test_parser_counts_noise_instead_of_silently_discarding_it() -> None:
+    parser = ModbusAsciiParser()
+    frame = make_response(1, [0x1234])
+    assert parser.feed(b"\x00\xffgarbage" + frame) == [frame]
+    assert parser.noise_bytes == len(b"\x00\xffgarbage")
+    assert parser.last_noise_hex is not None
+
+
+@pytest.mark.asyncio
+async def test_receiver_ignores_echo_and_accepts_response() -> None:
+    """A local TX echo is ignored while the following slave reply is decoded."""
+    values = [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640]
+    request = build_read_holding_registers_request(0x002E, 5)
+    response = request + make_response(1, values)
+    reader = FakeReader(response)
+    writer = FakeWriter()
+    receiver = AblSerialReceiver("/dev/null", 38400)
+
+    await receiver._read_register_block(reader, writer, 0x002E, 5)
+
+    assert writer.writes == [request]
+    assert receiver.received_bytes == len(response)
+    assert receiver.response_bytes == len(response)
+    assert receiver.registers[0x002E] == 0x2EC3
+    assert receiver.registers[0x002F] == 0x810A
+    assert receiver.successful_responses == 1
+    assert receiver.echo_count == 1
+    assert receiver.response_timeout_count == 0
 
 
 def test_status_register_example_values() -> None:
