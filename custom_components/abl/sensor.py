@@ -2,7 +2,6 @@
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -39,10 +38,6 @@ async def async_setup_entry(
         AblConnectionSensor(entry, receiver),
         AblWallboxStateSensor(entry, receiver),
         AblIecStateSensor(entry, receiver),
-        AblBitSensor(entry, receiver, "cp_detected", "CP-Erkennung", 0x8000, "mdi:ev-plug-type2"),
-        AblBitSensor(entry, receiver, "duty_reduced", "Duty-Cycle reduziert", 0x4000, "mdi:current-dc"),
-        AblBitSensor(entry, receiver, "en1", "EN1", 0x1000, "mdi:electric-switch"),
-        AblBitSensor(entry, receiver, "en2", "EN2", 0x2000, "mdi:electric-switch"),
         AblDutyCycleSensor(entry, receiver),
     ]
     entities.extend(
@@ -147,48 +142,12 @@ class AblIecStateSensor(AblBaseSensor):
         }
 
 
-class AblBitSensor(AblBaseSensor):
-    """Expose a documented flag from holding register 0x002F."""
-
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(
-        self,
-        entry: ConfigEntry,
-        receiver: AblSerialReceiver,
-        key: str,
-        name: str,
-        mask: int,
-        icon: str,
-    ) -> None:
-        super().__init__(entry, receiver, key)
-        self._attr_name = name
-        self._attr_icon = icon
-        self._mask = mask
-
-    @property
-    def native_value(self) -> bool | None:
-        value = self._receiver.registers.get(0x002F)
-        if value is None:
-            return None
-        status = self._receiver.registers.get(0x002E)
-        if self._mask == 0x8000 and status is not None:
-            code = status & 0xFF
-            if code >> 4 in (0xE, 0xF):
-                return None
-        return bool(value & self._mask)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, object]:
-        return {"Quellregister": "0x002F", "Bitmaske": f"0x{self._mask:04X}"}
-
-
 class AblDutyCycleSensor(AblBaseSensor):
     """Expose the 0.1-percent duty-cycle value from register 0x002F."""
 
     _attr_name = "CP-Duty-Cycle"
     _attr_icon = "mdi:percent"
-    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_unit_of_measurement = "%"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver) -> None:

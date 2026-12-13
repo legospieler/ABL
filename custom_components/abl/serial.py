@@ -21,7 +21,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 READ_SIZE = 256
 FRAME_START = ord(":")
-FRAME_END = b"\\r\\n"
+FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
 
 
@@ -93,7 +93,7 @@ def build_read_holding_registers_request(
         )
     )
     lrc = (-sum(pdu)) & 0xFF
-    return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\\r\\n"
+    return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\r\n"
 
 
 def decode_read_holding_registers_response(
@@ -103,7 +103,7 @@ def decode_read_holding_registers_response(
     expected_count: int,
 ) -> list[int]:
     """Decode and validate a function-03 response into unsigned registers."""
-    if not frame.startswith(b":") or not frame.endswith(b"\\r\\n"):
+    if not frame.startswith(b":") or not frame.endswith(b"\r\n"):
         raise ValueError("Invalid Modbus ASCII frame boundaries")
     try:
         payload = bytes.fromhex(frame[1:-2].decode("ascii"))
