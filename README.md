@@ -1,10 +1,10 @@
 # ABL eMH1
 
-Home Assistant custom integration for read-only monitoring of the ABL eMH1.
+Home Assistant custom integration for monitoring and current-setpoint control of the ABL eMH1.
 
 ## Communication
 
-The integration sends Modbus ASCII function 03 (Read Holding Registers) requests to the configured serial device and polls:
+The integration polls the configured serial device using Modbus ASCII function 03 (Read Holding Registers):
 
 - 0x000F–0x0013 (5 registers) for the hardware current limit
 - 0x002E–0x0032 (5 registers)
@@ -14,7 +14,7 @@ The current serial defaults are 38400 baud, 8 data bits, even parity and 1 stop 
 
 Register 0x002E is exposed as the ABL wallbox status. Its low byte is mapped to the IEC A/B/C/D state using the configured ABL status codes. Register 0x002F exposes CP detection (bit 15), reduced duty-cycle (bit 14), EN2 (bit 13), EN1 (bit 12) and duty-cycle (bits 11–0, 0.1 % per unit).
 
-The first value returned by the 0x000F read is decoded as the hardware maximum current using the ABL reference scale (round(raw / 244)). Responses are also checked against the ABL start-register echo in the first register, so a delayed response from another five-register block cannot overwrite the current-limit cache. The Hardware-Maximalstrom sensor is refreshed automatically after each valid response. Missing, zero or implausible values outside 1–32 A are reported as unavailable. The raw register remains available as a diagnostic sensor. This is read-only: the integration does not write or change the hardware limit.
+The first value returned by the 0x000F read is decoded as the hardware maximum current using the ABL reference scale (round(raw / 244)). Responses are also checked against the ABL start-register echo in the first register, so a delayed response from another five-register block cannot overwrite the current-limit cache. The Hardware-Maximalstrom sensor is refreshed automatically after each valid response. Missing, zero or implausible values outside 1–32 A are reported as unavailable. The raw register remains available as a diagnostic sensor. The hardware limit is read-only and is never changed by the integration.
 
 Registers 0x0030–0x0035 are currently exposed as raw diagnostic values only. No engineering units or meanings are inferred for these registers until their definitions are verified against the protocol document.
 
@@ -26,7 +26,7 @@ The previous 50 ms pre-request drain has been removed. It discarded every byte r
 
 ## Safety and scope
 
-The integration currently sends read requests only. It does not write wallbox settings, change the physical charging enable, or implement EVCC control or phase switching. Those features require separately verified protocol definitions and hardware tests.
+The integration also exposes a `Ladestromvorgabe` slider from 0 A to the detected hardware maximum in 1 A steps. It writes one holding register at 0x0014 using Modbus ASCII function 16 and updates its displayed value only after a matching acknowledgement. Normal setpoints are encoded as `int(current × 16.6)`. A setpoint of 0 A uses the ABL-specific raw value `1000` (`0x03E8`); this is only a current setpoint and does not physically disable the wallbox. Reads and writes share a transaction lock so concurrent polling cannot consume a write acknowledgement. The integration does not change the separate physical charging-enable state and does not yet implement EVCC control or phase switching.
 
 Enable debug logging with this configuration:
 
