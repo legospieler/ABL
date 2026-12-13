@@ -11,5 +11,5 @@ def test_manifest() -> None:
     assert manifest["domain"] == "abl"
     assert manifest["config_flow"] is True
     assert manifest["requirements"] == []
-    assert manifest["version"] == "0.1.0-dev8"
+    assert manifest["version"] == "0.1.0-dev9"
     assert manifest["iot_class"] == "local_polling"
