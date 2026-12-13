@@ -1,12 +1,18 @@
 """Register-based status and diagnostic sensors for ABL eMH1."""
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfElectricCurrent
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
+from .current import decode_phase_current
 from .serial import AblSerialReceiver
 
 STATUS_LABELS = {
@@ -39,6 +45,9 @@ async def async_setup_entry(
         AblWallboxStateSensor(entry, receiver),
         AblIecStateSensor(entry, receiver),
         AblDutyCycleSensor(entry, receiver),
+        AblPhaseCurrentSensor(entry, receiver, 1),
+        AblPhaseCurrentSensor(entry, receiver, 2),
+        AblPhaseCurrentSensor(entry, receiver, 3),
     ]
     entities.extend(
         AblRawRegisterSensor(entry, receiver, address)
@@ -176,6 +185,39 @@ class AblDutyCycleSensor(AblBaseSensor):
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         return {"Quellregister": "0x002F", "Skalierung": "0,1 % pro Bitwert"}
+
+
+class AblPhaseCurrentSensor(AblBaseSensor):
+    """Expose the measured current for one of the three AC phases.
+
+    The ABL response for registers 0x0033–0x0035 contains the IEC state
+    in the high byte of 0x0034, followed by three one-byte current values:
+    low(0x0034), high(0x0035), low(0x0035). Values are reported in amperes.
+    """
+
+    _attr_device_class = SensorDeviceClass.CURRENT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+
+    def __init__(
+        self, entry: ConfigEntry, receiver: AblSerialReceiver, phase: int
+    ) -> None:
+        super().__init__(entry, receiver, f"phase_current_l{phase}")
+        self._phase = phase
+        self._attr_name = f"Ist-Strom L{phase}"
+        self._attr_icon = "mdi:current-ac"
+
+    @property
+    def native_value(self) -> int | None:
+        return decode_phase_current(self._receiver.registers, self._phase)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        return {
+            "Phase": f"L{self._phase}",
+            "Quellregister": "0x0034/0x0035",
+            "Rohwert_Einheit": "A",
+        }
 
 
 class AblRawRegisterSensor(AblBaseSensor):
