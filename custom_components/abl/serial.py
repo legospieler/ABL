@@ -182,7 +182,7 @@ def decode_write_multiple_registers_response(
         payload = bytes.fromhex(frame[1:-2].decode("ascii"))
     except (UnicodeDecodeError, ValueError) as err:
         raise ValueError("Invalid Modbus ASCII hexadecimal payload") from err
-    if len(payload) != 8 or sum(payload) & 0xFF:
+    if len(payload) != 7 or sum(payload) & 0xFF:
         raise ValueError("Invalid Modbus function-16 acknowledgement LRC or length")
     if payload[0] != expected_address or payload[1] != 0x10:
         raise ValueError("Unexpected Modbus function-16 acknowledgement")
