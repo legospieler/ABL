@@ -29,7 +29,7 @@ class AblEvccEnableSwitch(SwitchEntity):
         self._attr_unique_id = f"{entry.entry_id}_evcc_enable"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name="ABL eMH1",
+            name=entry.title,
             manufacturer="ABL",
             model="eMH1",
         )
