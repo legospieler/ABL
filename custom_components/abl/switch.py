@@ -10,7 +10,9 @@ from .const import DOMAIN
 from .evcc import AblEvccController
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:  # noqa: E501
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
     controller: AblEvccController = hass.data[DOMAIN][entry.entry_id]["evcc"]
     async_add_entities([AblEvccEnableSwitch(entry, controller)])
 
@@ -25,7 +27,12 @@ class AblEvccEnableSwitch(SwitchEntity):
     def __init__(self, entry: ConfigEntry, controller: AblEvccController) -> None:
         self.controller = controller
         self._attr_unique_id = f"{entry.entry_id}_evcc_enable"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="ABL eMH1", manufacturer="ABL", model="eMH1")  # noqa: E501
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name="ABL eMH1",
+            manufacturer="ABL",
+            model="eMH1",
+        )
         controller.add_listener(self._updated)
 
     @property
