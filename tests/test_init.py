@@ -1,5 +1,6 @@
 """Tests for ABL integration setup lifecycle."""
 
+import asyncio
 import importlib
 import sys
 from types import ModuleType, SimpleNamespace
@@ -8,25 +9,6 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 
 from abl import _schedule_receiver_start, async_setup_entry
-
-
-class FakeBus:
-    """Minimal one-shot event bus for lifecycle tests."""
-
-    def __init__(self) -> None:
-        self.listeners: dict[str, object] = {}
-
-    def async_listen_once(self, event: str, callback: object):
-        self.listeners[event] = callback
-
-        def unsubscribe() -> None:
-            self.listeners.pop(event, None)
-
-        return unsubscribe
-
-    def fire(self, event: str) -> None:
-        callback = self.listeners.pop(event)
-        callback(None)  # type: ignore[operator]
 
 
 class FakeConfigEntries:
@@ -41,68 +23,68 @@ class FakeHass:
 
     def __init__(self, *, is_running: bool) -> None:
         self.is_running = is_running
-        self.bus = FakeBus()
-        self.async_create_task = Mock()
+        self.async_create_task = asyncio.create_task
         self.config_entries = FakeConfigEntries()
         self.data: dict[str, object] = {}
 
 
-def test_receiver_start_is_deferred_until_homeassistant_started() -> None:
+@pytest.mark.asyncio
+async def test_receiver_start_waits_for_running_state_then_stops_watcher() -> None:
     hass = FakeHass(is_running=False)
     receiver = Mock()
 
-    unsubscribe = _schedule_receiver_start(hass, receiver)
+    cancel_watcher = _schedule_receiver_start(hass, receiver, poll_interval=0.001)
 
+    await asyncio.sleep(0.005)
     receiver.start.assert_not_called()
-    assert "homeassistant_started" in hass.bus.listeners
 
-    hass.bus.fire("homeassistant_started")
+    hass.is_running = True
+    await asyncio.sleep(0.01)
 
     receiver.start.assert_called_once_with(hass.async_create_task)
-    assert "homeassistant_started" not in hass.bus.listeners
-    assert unsubscribe is not None
+    cancel_watcher()
+    await asyncio.sleep(0)
+    receiver.start.assert_called_once()
 
 
-def test_receiver_starts_immediately_after_homeassistant_started() -> None:
+def test_receiver_starts_immediately_when_ha_is_already_running() -> None:
     hass = FakeHass(is_running=True)
     receiver = Mock()
 
-    unsubscribe = _schedule_receiver_start(hass, receiver)
+    cancel_watcher = _schedule_receiver_start(hass, receiver)
 
     receiver.start.assert_called_once_with(hass.async_create_task)
-    assert unsubscribe is None
-    assert hass.bus.listeners == {}
+    cancel_watcher()
 
 
-def test_pending_receiver_start_can_be_cancelled_on_unload() -> None:
+@pytest.mark.asyncio
+async def test_pending_start_watcher_can_be_cancelled_on_unload() -> None:
     hass = FakeHass(is_running=False)
     receiver = Mock()
 
-    unsubscribe = _schedule_receiver_start(hass, receiver)
+    cancel_watcher = _schedule_receiver_start(
+        hass, receiver, poll_interval=0.001
+    )
+    cancel_watcher()
+    await asyncio.sleep(0.005)
 
-    assert unsubscribe is not None
-    unsubscribe()
-
-    assert hass.bus.listeners == {}
     receiver.start.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_setup_registers_started_listener_before_storage_load() -> None:
-    """The one-shot event must be registered before Store.async_load yields."""
+async def test_setup_starts_receiver_when_ha_becomes_running() -> None:
+    """The startup watcher is scheduled before storage load yields."""
     hass = FakeHass(is_running=False)
     entry = Mock()
     entry.entry_id = "test-entry"
     entry.data = {"device": "/dev/ttyUSB0", "baudrate": 38400}
     receiver = Mock()
     controller = Mock()
-    controller.async_load = AsyncMock(
-        side_effect=lambda: (
-            hass.bus.fire("homeassistant_started")
-            if "homeassistant_started" in hass.bus.listeners
-            else pytest.fail("startup listener was not registered before storage load")
-        )
-    )
+
+    async def load_and_finish_startup() -> None:
+        hass.is_running = True
+
+    controller.async_load = AsyncMock(side_effect=load_and_finish_startup)
     controller.async_stop = AsyncMock()
     receiver.async_stop = AsyncMock()
 
@@ -127,6 +109,6 @@ async def test_setup_registers_started_listener_before_storage_load() -> None:
         ),
     ):
         assert await async_setup_entry(hass, entry)
+        await asyncio.sleep(0.01)
 
     receiver.start.assert_called_once_with(hass.async_create_task)
-    assert "homeassistant_started" not in hass.bus.listeners
