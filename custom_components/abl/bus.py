@@ -109,17 +109,8 @@ class AblSerialBus:
                     receiver._writer = writer
                     receiver._set_status("connected")
                 while not self._stopping:
-                    for receiver in self.receivers:
-                        if self._receivers.get(
-                            next(
-                                (
-                                    key
-                                    for key, value in self._receivers.items()
-                                    if value is receiver
-                                ),
-                                "",
-                            )
-                        ) is not receiver:
+                    for key, receiver in tuple(self._receivers.items()):
+                        if self._receivers.get(key) is not receiver:
                             continue
                         for start, count in REGISTER_BLOCKS:
                             try:
