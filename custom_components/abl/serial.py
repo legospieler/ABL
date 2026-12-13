@@ -240,12 +240,19 @@ class AblSerialReceiver:
                 except (OSError, TimeoutError, SerialException, ValueError) as err:
                     _LOGGER.warning("ABL eMH1 serial communication failed: %s", err)
                     self._set_status("error", str(err))
+                except Exception as err:  # noqa: BLE001
+                    # Serial backends can raise implementation-specific exceptions.
+                    # Never let one unexpected transport error kill the background
+                    # task permanently; report it and retry like other connection
+                    # failures so HA setup remains independent of wallbox state.
+                    _LOGGER.exception("Unexpected ABL eMH1 transport error")
+                    self._set_status("error", f"{type(err).__name__}: {err}")
                 finally:
                     if writer is not None:
-                        writer.close()
                         try:
+                            writer.close()
                             await writer.wait_closed()
-                        except (OSError, SerialException):
+                        except Exception:  # noqa: BLE001
                             _LOGGER.debug(
                                 "Error closing ABL serial port", exc_info=True
                             )
