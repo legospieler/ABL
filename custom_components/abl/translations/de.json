@@ -4,24 +4,18 @@
       "user": {
         "title": "ABL eMH1 verbinden",
         "description": "Serielle Schnittstelle der Wallbox konfigurieren.",
-        "data": {
-          "device": "Serielles Gerät",
-          "baudrate": "Baudrate"
-        }
+        "data": {"device": "Serielles Gerät", "baudrate": "Baudrate"}
       }
     },
-    "error": {
-      "invalid_path": "Bitte einen absoluten Gerätepfad angeben."
-    },
-    "abort": {
-      "already_configured": "Diese serielle Schnittstelle ist bereits eingerichtet."
-    }
+    "error": {"invalid_path": "Bitte einen absoluten Gerätepfad angeben."},
+    "abort": {"already_configured": "Diese serielle Schnittstelle ist bereits eingerichtet."}
   },
   "entity": {
     "number": {
-      "charging_current": {
-        "name": "Ladestromvorgabe"
-      }
-    }
+      "charging_current": {"name": "Ladestromvorgabe"},
+      "evcc_current": {"name": "EVCC-Stromvorgabe"}
+    },
+    "switch": {"evcc_enable": {"name": "EVCC-Ladefreigabe"}},
+    "binary_sensor": {"evcc_enabled": {"name": "EVCC-Enabled"}}
   }
 }
