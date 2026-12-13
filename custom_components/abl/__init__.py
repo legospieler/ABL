@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .evcc import AblEvccController
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -14,6 +13,7 @@ if TYPE_CHECKING:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up ABL eMH1 without waiting for the wallbox serial connection."""
     from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
+    from .evcc import AblEvccController
     from .serial import AblSerialReceiver
 
     receiver = AblSerialReceiver(
