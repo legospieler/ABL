@@ -3,12 +3,23 @@
     "step": {
       "user": {
         "title": "Connect ABL eMH1",
-        "description": "Configure the wallbox serial interface.",
-        "data": {"device": "Serial device", "baudrate": "Baud rate"}
+        "description": "Configure one wallbox on a shared RS485 adapter. Use the same serial device and baud rate for all wallboxes and a unique Modbus address for each.",
+        "data": {
+          "name": "Wallbox name",
+          "device": "Serial device",
+          "baudrate": "Baud rate",
+          "device_address": "Modbus address"
+        }
       }
     },
-    "error": {"invalid_path": "Enter an absolute device path."},
-    "abort": {"already_configured": "This serial interface is already configured."}
+    "error": {
+      "invalid_path": "Enter an absolute device path.",
+      "invalid_address": "Enter a Modbus address from 1 to 247.",
+      "baudrate_mismatch": "All wallboxes on this serial adapter must use the same baud rate."
+    },
+    "abort": {
+      "already_configured": "This Modbus address on the serial adapter is already configured."
+    }
   },
   "entity": {
     "number": {
