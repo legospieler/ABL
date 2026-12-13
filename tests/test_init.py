@@ -1,5 +1,6 @@
 """Tests for ABL integration setup lifecycle."""
 
+import importlib
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -103,9 +104,11 @@ async def test_setup_registers_started_listener_before_storage_load() -> None:
     controller.async_stop = AsyncMock()
     receiver.async_stop = AsyncMock()
 
+    serial_module = importlib.import_module("abl.serial")
+    evcc_module = importlib.import_module("abl.evcc")
     with (
-        patch("abl.serial.AblSerialReceiver", return_value=receiver),
-        patch("abl.evcc.AblEvccController", return_value=controller),
+        patch.object(serial_module, "AblSerialReceiver", return_value=receiver),
+        patch.object(evcc_module, "AblEvccController", return_value=controller),
     ):
         assert await async_setup_entry(hass, entry)
 
