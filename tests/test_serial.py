@@ -1,4 +1,5 @@
 """Tests for the read-only serial receive transport."""
+
 import asyncio
 import logging
 
@@ -18,6 +19,25 @@ class QueueReader:
 
     async def read(self, size: int) -> bytes:
         return await self.queue.get()
+
+
+class FakeWriter:
+    """Writer that records closure and rejects any outbound serial data."""
+
+    def __init__(self) -> None:
+        self.closed = False
+        self.closed_event = asyncio.Event()
+        self.write_calls = 0
+
+    def write(self, data: bytes) -> None:
+        self.write_calls += 1
+        raise AssertionError("The ABL receiver must never transmit data")
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def wait_closed(self) -> None:
+        self.closed_event.set()
 
 
 @pytest.mark.asyncio
@@ -65,6 +85,36 @@ async def test_receive_updates_counters_and_logs_hex(
     assert receiver.last_received is not None
     assert "01 02 FE" in caplog.text
     assert "protocol not decoded" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_receiver_closes_port_and_never_transmits() -> None:
+    """The read-only loop closes its port when the serial stream ends."""
+    reader = QueueReader()
+    await reader.queue.put(b"")
+    writer = FakeWriter()
+    opened = asyncio.Event()
+
+    async def open_fake_serial(**kwargs: object) -> tuple[QueueReader, FakeWriter]:
+        opened.set()
+        return reader, writer
+
+    receiver = AblSerialReceiver(
+        "/dev/ttyTEST",
+        9600,
+        connection_factory=open_fake_serial,
+        reconnect_delay=60,
+    )
+    task = asyncio.create_task(receiver.async_run())
+    await opened.wait()
+    await asyncio.wait_for(writer.closed_event.wait(), timeout=1)
+    assert writer.closed
+    assert writer.write_calls == 0
+    assert receiver.status == "error"
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert receiver.status == "disconnected"
 
 
 @pytest.mark.asyncio

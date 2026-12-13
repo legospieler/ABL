@@ -1,13 +1,19 @@
 """The ABL eMH1 integration."""
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
 
-from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
-from .serial import AblSerialReceiver
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up ABL eMH1 from a config entry."""
+    from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
+    from .serial import AblSerialReceiver
+
     receiver = AblSerialReceiver(
         device=entry.data[CONF_DEVICE],
         baudrate=entry.data[CONF_BAUDRATE],
@@ -20,6 +26,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload an ABL eMH1 config entry."""
+    from .const import DOMAIN
+
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     runtime_data = hass.data[DOMAIN].pop(entry.entry_id)

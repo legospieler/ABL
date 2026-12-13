@@ -3,6 +3,7 @@
 Idle-gap grouping is a capture aid, not a validated ABL frame parser.
 No bytes are ever written to the serial transport.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -14,6 +15,7 @@ from typing import Any
 from serialx import SerialException, open_serial_connection
 
 _LOGGER = logging.getLogger(__name__)
+
 READ_SIZE = 256
 # This quiet-line delimiter is for readable captures only. It is not a
 # validated ABL protocol timing constant.
@@ -60,7 +62,6 @@ class AblSerialReceiver:
         self._connection_factory = connection_factory
         self._reconnect_delay = reconnect_delay
         self._idle_gap = idle_gap
-        self._writer: Any | None = None
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._listeners: list[Callable[[], None]] = []
@@ -112,7 +113,6 @@ class AblSerialReceiver:
                         url=self.device,
                         baudrate=self.baudrate,
                     )
-                    self._writer = writer
                     self._set_status("connected")
                     await self._receive(reader)
                     if not self._stopping:
@@ -127,7 +127,6 @@ class AblSerialReceiver:
                     )
                     self._set_status("error", str(err))
                 finally:
-                    self._writer = None
                     if writer is not None:
                         writer.close()
                         try:
