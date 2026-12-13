@@ -155,8 +155,19 @@ def build_write_current_request(
     if not 1 <= device_address <= 247:
         raise ValueError("Invalid Modbus device address")
     duty_cycle = encode_current_setpoint(current)
-    pdu = bytes((device_address, 0x10, 0x00, 0x14, 0x00, 0x01, 0x02,
-                 duty_cycle >> 8, duty_cycle & 0xFF))
+    pdu = bytes(
+        (
+            device_address,
+            0x10,
+            0x00,
+            0x14,
+            0x00,
+            0x01,
+            0x02,
+            duty_cycle >> 8,
+            duty_cycle & 0xFF,
+        )
+    )
     lrc = (-sum(pdu)) & 0xFF
     return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\r\n"
 
@@ -326,7 +337,9 @@ class AblSerialReceiver:
         if max_current is None:
             raise ValueError("Hardware maximum current is not available")
         if current > max_current:
-            raise ValueError(f"Current setpoint exceeds hardware maximum of {max_current} A")
+            raise ValueError(
+                f"Current setpoint exceeds hardware maximum of {max_current} A"
+            )
 
         async with self._io_lock:
             reader, writer = self._reader, self._writer
@@ -372,7 +385,10 @@ class AblSerialReceiver:
                             expected_register=0x0014
                         )
                     except ValueError:
-                        _LOGGER.debug("Ignoring unrelated frame during current write: %s", self.last_frame_hex)
+                        _LOGGER.debug(
+                            "Ignoring unrelated frame during current write: %s",
+                            self.last_frame_hex,
+                        )
                         continue
                     self.current_setpoint = current
                     self.last_valid_response = datetime.now(UTC).isoformat()
