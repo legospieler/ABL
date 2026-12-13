@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def test_manifest() -> None:
-    manifest = json.loads(Path("custom_components/abl/manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads(Path("custom_components/abl/manifest.json").read_text(encoding="utf-8"))  # noqa: E501
     assert manifest["domain"] == "abl"
     assert manifest["config_flow"] is True
     assert manifest["requirements"] == []
