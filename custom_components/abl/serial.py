@@ -385,8 +385,9 @@ class AblSerialReceiver:
                         continue
                     try:
                         decode_write_multiple_registers_response(
-                            frame, expected_address=self.device_address,
-                            expected_register=0x0014
+                            frame,
+                            expected_address=self.device_address,
+                            expected_register=0x0014,
                         )
                     except ValueError:
                         _LOGGER.debug(
