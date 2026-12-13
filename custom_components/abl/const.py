@@ -5,6 +5,8 @@ from homeassistant.const import Platform
 DOMAIN = "abl"
 CONF_DEVICE = "device"
 CONF_BAUDRATE = "baudrate"
+CONF_DEVICE_ADDRESS = "device_address"
+CONF_NAME = "name"
 DEFAULT_BAUDRATE = 38400
 BAUDRATES = (9600, 19200, 38400, 57600, 115200)
 DEFAULT_DEVICE_ADDRESS = 1
