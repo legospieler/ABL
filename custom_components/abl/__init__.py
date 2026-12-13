@@ -2,11 +2,35 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Event, HomeAssistant
+
+    from .serial import AblSerialReceiver
+
+
+def _schedule_receiver_start(
+    hass: HomeAssistant, receiver: AblSerialReceiver
+) -> Callable[[], None] | None:
+    """Start RS485 only after HA has completed startup.
+
+    Config-entry reloads happen while HA is already running, in which case the
+    receiver is started immediately. During initial startup, a one-shot event
+    listener defers opening the serial port until all integrations have loaded.
+    """
+    if hass.is_running:
+        receiver.start(hass.async_create_task)
+        return None
+
+    def _start_receiver(_event: Event) -> None:
+        receiver.start(hass.async_create_task)
+
+    return hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _start_receiver)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -20,14 +44,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     controller = AblEvccController(hass, entry.entry_id, receiver)
     await controller.async_load()
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
+    runtime_data: dict[str, Any] = {
         "receiver": receiver,
         "evcc": controller,
+        "start_unsub": None,
     }
-    receiver.start(hass.async_create_task)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime_data
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        # During initial startup this waits for the HA-started event. On a
+        # config-entry reload hass.is_running is already true, so RS485 starts
+        # immediately without waiting for an event that has already fired.
+        runtime_data["start_unsub"] = _schedule_receiver_start(hass, receiver)
     except Exception:
+        if runtime_data["start_unsub"] is not None:
+            runtime_data["start_unsub"]()
+        await controller.async_stop()
         await receiver.async_stop()
         hass.data[DOMAIN].pop(entry.entry_id, None)
         if not hass.data[DOMAIN]:
@@ -43,6 +75,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     runtime_data = hass.data[DOMAIN].pop(entry.entry_id)
+    if runtime_data["start_unsub"] is not None:
+        runtime_data["start_unsub"]()
     await runtime_data["evcc"].async_stop()
     await runtime_data["receiver"].async_stop()
     if not hass.data[DOMAIN]:
