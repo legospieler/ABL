@@ -243,6 +243,7 @@ async def test_receiver_rejects_setpoint_above_maximum_without_writing() -> None
         await receiver.async_write_current(17)
     assert writer.writes == []
 
+
 @pytest.mark.asyncio
 async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
     """Use the same async serial transport settings as Matfroh's integration."""
