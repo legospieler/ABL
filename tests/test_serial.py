@@ -280,9 +280,9 @@ async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
 
 def test_physical_outlet_commands_use_documented_register_0005() -> None:
     """ABL's physical enable/disable commands are distinct from current writes."""
-    assert build_write_outlet_state_request(True) == b":01100005000102A1A1A5\\r\\n"
-    assert build_write_outlet_state_request(False) == b":01100005000102E0E027\\r\\n"
-    assert build_write_outlet_state_request(True, 2) == b":02100005000102A1A1A4\\r\\n"
+    assert build_write_outlet_state_request(True) == b":01100005000102A1A1A5\r\n"
+    assert build_write_outlet_state_request(False) == b":01100005000102E0E027\r\n"
+    assert build_write_outlet_state_request(True, 2) == b":02100005000102A1A1A4\r\n"
 
 
 def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
@@ -302,7 +302,7 @@ async def test_receiver_physically_enables_outlet_and_waits_for_ack() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400, device_address=2)
     receiver.registers[0x002E] = 0x00E0
     receiver.status = "connected"
-    reader = FakeReader(b">021000050001E8\\r\\n")
+    reader = FakeReader(b">021000050001E8\r\n")
     writer = FakeWriter()
     receiver._reader, receiver._writer = reader, writer
 
@@ -318,7 +318,7 @@ async def test_receiver_physically_disables_outlet_with_ack() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
     receiver.registers[0x002E] = 0x00C2
     receiver.status = "connected"
-    reader = FakeReader(b">011000050001E9\\r\\n")
+    reader = FakeReader(b">011000050001E9\r\n")
     writer = FakeWriter()
     receiver._reader, receiver._writer = reader, writer
 
