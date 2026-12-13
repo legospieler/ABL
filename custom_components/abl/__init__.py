@@ -26,7 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload an ABL eMH1 config entry."""
-    from .const import DOMAIN
+    from .const import DOMAIN, PLATFORMS
 
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
