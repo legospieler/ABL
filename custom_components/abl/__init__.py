@@ -127,3 +127,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not domain_data["entries"] and not domain_data["buses"]:
         hass.data.pop(DOMAIN)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove retained EVCC data when a wallbox config entry is deleted."""
+    from homeassistant.helpers.storage import Store
+
+    await Store(hass, 1, f"abl_evcc_{entry.entry_id}").async_remove()
