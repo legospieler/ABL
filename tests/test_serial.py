@@ -287,12 +287,12 @@ def test_physical_outlet_commands_use_documented_register_0005() -> None:
 
 def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
     """Only normal enabled states and the explicit E0 state are reported."""
-    assert decode_outlet_enabled({0x002E: 0x00A1}) is True
-    assert decode_outlet_enabled({0x002E: 0x00B2}) is True
-    assert decode_outlet_enabled({0x002E: 0x00C4}) is True
-    assert decode_outlet_enabled({0x002E: 0x00E0}) is False
-    assert decode_outlet_enabled({0x002E: 0x00E2}) is None
-    assert decode_outlet_enabled({0x002E: 0x00F2}) is None
+    assert decode_outlet_enabled({0x002E: 0x2EA1}) is True
+    assert decode_outlet_enabled({0x002E: 0x2EB2}) is True
+    assert decode_outlet_enabled({0x002E: 0x2EC4}) is True
+    assert decode_outlet_enabled({0x002E: 0x2EE0}) is False
+    assert decode_outlet_enabled({0x002E: 0x2EE2}) is None
+    assert decode_outlet_enabled({0x002E: 0x2EF2}) is None
     assert decode_outlet_enabled({}) is None
 
 
@@ -300,7 +300,7 @@ def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
 async def test_receiver_physically_enables_outlet_and_waits_for_ack() -> None:
     """The A1A1 command writes register 0x0005, not the current setpoint."""
     receiver = AblSerialReceiver("/dev/null", 38400, device_address=2)
-    receiver.registers[0x002E] = 0x00E0
+    receiver.registers[0x002E] = 0x2EE0
     receiver.status = "connected"
     reader = FakeReader(b">021000050001E8\r\n")
     writer = FakeWriter()
@@ -316,7 +316,7 @@ async def test_receiver_physically_enables_outlet_and_waits_for_ack() -> None:
 async def test_receiver_physically_disables_outlet_with_ack() -> None:
     """The E0E0 command is independent of the current setpoint register."""
     receiver = AblSerialReceiver("/dev/null", 38400)
-    receiver.registers[0x002E] = 0x00C2
+    receiver.registers[0x002E] = 0x2EC2
     receiver.status = "connected"
     reader = FakeReader(b">011000050001E9\r\n")
     writer = FakeWriter()
@@ -330,7 +330,7 @@ async def test_receiver_physically_disables_outlet_with_ack() -> None:
 async def test_receiver_does_not_enable_from_unsupported_state() -> None:
     """A1 is only requested from the documented E0 or E2 states."""
     receiver = AblSerialReceiver("/dev/null", 38400)
-    receiver.registers[0x002E] = 0x00F2
+    receiver.registers[0x002E] = 0x2EF2
     with pytest.raises(ValueError, match="state is E0 or E2"):
         await receiver.async_set_outlet_enabled(True)
 
@@ -338,5 +338,5 @@ async def test_receiver_does_not_enable_from_unsupported_state() -> None:
 @pytest.mark.asyncio
 async def test_receiver_enable_is_idempotent_when_already_enabled() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
-    receiver.registers[0x002E] = 0x00B1
+    receiver.registers[0x002E] = 0x2EB1
     assert await receiver.async_set_outlet_enabled(True) is True
