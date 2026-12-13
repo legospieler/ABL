@@ -58,7 +58,9 @@ def test_hardware_max_current_rejects_missing_zero_and_implausible_values(
         ({0x0030: 0, 0x0031: 0, 0x0032: 0}, 0.0),
     ],
 )
-def test_decode_total_charging_power_kw(registers: dict[int, int], expected: float) -> None:
+def test_decode_total_charging_power_kw(
+    registers: dict[int, int], expected: float
+) -> None:
     """Total power uses the three 0.1 A phase-current values at 230 V."""
     assert decode_total_charging_power_kw(registers) == expected
 
