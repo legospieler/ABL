@@ -1,7 +1,7 @@
 """Tests for the read-only Modbus ASCII receive transport."""
 
 import asyncio
-import logging
+from unittest.mock import patch
 
 import pytest
 
@@ -68,9 +68,7 @@ def test_parser_ignores_noise_and_incomplete_frame() -> None:
 
 
 @pytest.mark.asyncio
-async def test_receive_counts_and_logs_valid_frames(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def test_receive_counts_and_logs_valid_frames() -> None:
     """Valid frames update diagnostics and are logged as hexadecimal."""
     reader = QueueReader()
     receiver = AblSerialReceiver("/dev/ttyTEST", 38400)
@@ -85,7 +83,11 @@ async def test_receive_counts_and_logs_valid_frames(
     assert receiver.invalid_frame_count == 0
     assert receiver.last_frame_hex == VALID_FRAME.hex(" ").upper()
     assert receiver.last_received is not None
-    assert receiver.last_frame_hex in caplog.text
+    log_debug.assert_called_once_with(
+        "ABL eMH1 RS485 Modbus ASCII RX frame %d: %s",
+        1,
+        receiver.last_frame_hex,
+    )
 
 
 @pytest.mark.asyncio
