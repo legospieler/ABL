@@ -19,7 +19,7 @@ Registers 0x0030–0x0035 are currently exposed as raw diagnostic values only. N
 
 The serial-port-open state is not treated as proof of communication. The diagnostic sensor separately reports transmitted requests, received bytes, valid frames, invalid frames, non-ASCII noise, adapter echoes, response timeouts and the last raw RX chunk.
 
-The previous 50 ms pre-request drain has been removed. It discarded every byte received during the quiet-window check before the Modbus parser could inspect it. All bytes received after a request are now passed to the parser; exact local request echoes are identified and ignored. Modbus ASCII frame boundaries are determined by the colon start marker and CRLF, and frames are checked using LRC.
+The previous 50 ms pre-request drain has been removed. It discarded every byte received during the quiet-window check before the Modbus parser could inspect it. All bytes received after a request are now passed to the parser; exact local request echoes are identified and ignored. ABL request frames start with a colon, but ABL response frames start with a greater-than sign (>); both end with CRLF and responses are checked using LRC. See the official [ABL Modbus ASCII interface specification](https://www.ablmobility.de/global/downloads/anleitungen/emh1/Schnittstellenbeschreibung_Modbus-ASCII.pdf).
 
 ## Safety and scope
 

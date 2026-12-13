@@ -16,7 +16,7 @@ DEFAULT_DEVICE_ADDRESS = 1
 DEFAULT_POLL_INTERVAL = 1.0
 REGISTER_BLOCKS = ((0x002E, 5), (0x0033, 3))
 RESPONSE_TIMEOUT = 1.0
-FRAME_START = ord(":")
+FRAME_STARTS = (ord(":"), ord(">"))
 FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
 
@@ -35,7 +35,9 @@ class ModbusAsciiParser:
         self._buffer.extend(data)
         frames: list[bytes] = []
         while True:
-            start = self._buffer.find(bytes((FRAME_START,)))
+            starts = [self._buffer.find(bytes((marker,))) for marker in FRAME_STARTS]
+            starts = [position for position in starts if position >= 0]
+            start = min(starts) if starts else -1
             if start < 0:
                 if self._buffer:
                     self.noise_bytes += len(self._buffer)
@@ -107,8 +109,8 @@ def decode_read_holding_registers_response(
     expected_count: int,
 ) -> list[int]:
     """Decode and validate a function-03 response into unsigned registers."""
-    if not frame.startswith(b":") or not frame.endswith(b"\r\n"):
-        raise ValueError("Invalid Modbus ASCII frame boundaries")
+    if not frame.startswith(b">") or not frame.endswith(b"\r\n"):
+        raise ValueError("Invalid ABL Modbus ASCII response boundaries")
     try:
         payload = bytes.fromhex(frame[1:-2].decode("ascii"))
     except (UnicodeDecodeError, ValueError) as err:
