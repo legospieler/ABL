@@ -11,7 +11,7 @@ from typing import Any
 import serial_asyncio_fast as serial_asyncio
 from serial import SerialException
 
-from .serial import AblSerialReceiver, REGISTER_BLOCKS
+from .serial import REGISTER_BLOCKS, AblSerialReceiver
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,6 +37,8 @@ class AblSerialBus:
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._io_lock = asyncio.Lock()
+        self._reader: Any | None = None
+        self._writer: Any | None = None
 
     @property
     def receivers(self) -> tuple[AblSerialReceiver, ...]:
@@ -47,7 +49,18 @@ class AblSerialBus:
         """Register one wallbox on this physical RS485 bus."""
         if key in self._receivers:
             raise ValueError(f"Duplicate wallbox registration: {key}")
+        if any(
+            item.device_address == receiver.device_address
+            for item in self._receivers.values()
+        ):
+            raise ValueError(
+                f"Modbus address {receiver.device_address} is already in use"
+            )
         receiver._io_lock = self._io_lock
+        if self._reader is not None and self._writer is not None:
+            receiver._reader = self._reader
+            receiver._writer = self._writer
+            receiver._set_status("connected")
         self._receivers[key] = receiver
 
     def remove_receiver(self, key: str) -> None:
@@ -90,12 +103,24 @@ class AblSerialBus:
                     stopbits=1,
                     timeout=1,
                 )
+                self._reader, self._writer = reader, writer
                 for receiver in self.receivers:
                     receiver._reader = reader
                     receiver._writer = writer
                     receiver._set_status("connected")
                 while not self._stopping:
                     for receiver in self.receivers:
+                        if self._receivers.get(
+                            next(
+                                (
+                                    key
+                                    for key, value in self._receivers.items()
+                                    if value is receiver
+                                ),
+                                "",
+                            )
+                        ) is not receiver:
+                            continue
                         for start, count in REGISTER_BLOCKS:
                             try:
                                 await receiver._read_register_block(
@@ -103,7 +128,12 @@ class AblSerialBus:
                                 )
                             except asyncio.CancelledError:
                                 raise
-                            except (OSError, TimeoutError, SerialException, ValueError) as err:
+                            except (
+                                OSError,
+                                TimeoutError,
+                                SerialException,
+                                ValueError,
+                            ) as err:
                                 _LOGGER.warning(
                                     "ABL wallbox at Modbus address %s failed: %s",
                                     receiver.device_address,
@@ -121,6 +151,8 @@ class AblSerialBus:
                 for receiver in self.receivers:
                     receiver._set_status("error", f"{type(err).__name__}: {err}")
             finally:
+                self._reader = None
+                self._writer = None
                 for receiver in self.receivers:
                     receiver._reader = None
                     receiver._writer = None
@@ -129,7 +161,9 @@ class AblSerialBus:
                         writer.close()
                         await writer.wait_closed()
                     except Exception:  # noqa: BLE001
-                        _LOGGER.debug("Error closing shared ABL serial port", exc_info=True)
+                        _LOGGER.debug(
+                            "Error closing shared ABL serial port", exc_info=True
+                        )
             if not self._stopping:
                 await asyncio.sleep(self._reconnect_delay)
         for receiver in self.receivers:
