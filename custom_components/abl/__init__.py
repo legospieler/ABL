@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up ABL eMH1 from a config entry."""
+    """Set up ABL eMH1 without waiting for the wallbox serial connection."""
     from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
     from .serial import AblSerialReceiver
 
@@ -19,8 +19,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         baudrate=entry.data[CONF_BAUDRATE],
     )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"receiver": receiver}
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Start polling as a background task before forwarding platforms. Opening
+    # the serial port and waiting for replies must never be part of HA setup.
     receiver.start(hass.async_create_task)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        # A platform setup failure must not leave a serial task running in the
+        # background or a stale runtime-data entry behind.
+        await receiver.async_stop()
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        if not hass.data[DOMAIN]:
+            hass.data.pop(DOMAIN)
+        raise
     return True
 
 
