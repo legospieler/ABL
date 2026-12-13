@@ -1,11 +1,24 @@
-"""Tests for ABL integration setup lifecycle."""
+"""Tests for ABL integration setup lifecycle and shared bus ownership."""
 
 import asyncio
-from unittest.mock import Mock
+import importlib
+import sys
+from types import ModuleType, SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from abl import _schedule_receiver_start
+from abl import _schedule_receiver_start, async_setup_entry, async_unload_entry
+
+
+class FakeConfigEntries:
+    """Minimal config-entry manager for setup tests."""
+
+    async def async_forward_entry_setups(self, _entry: object, _platforms: object):
+        return None
+
+    async def async_unload_platforms(self, _entry: object, _platforms: object):
+        return True
 
 
 class FakeHass:
@@ -14,6 +27,8 @@ class FakeHass:
     def __init__(self, *, is_running: bool) -> None:
         self.is_running = is_running
         self.async_create_task = asyncio.create_task
+        self.config_entries = FakeConfigEntries()
+        self.data: dict[str, object] = {}
 
 
 @pytest.mark.asyncio
@@ -53,3 +68,105 @@ async def test_pending_start_watcher_can_be_cancelled_on_unload() -> None:
     await asyncio.sleep(0.005)
 
     bus.start.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -> None:
+    """Two config entries on one adapter share exactly one bus lifecycle."""
+    buses = []
+
+    class FakeBus:
+        def __init__(self, device, baudrate):
+            self.device = device
+            self.baudrate = baudrate
+            self.items = {}
+            self.start_calls = 0
+            self.stop_calls = 0
+            buses.append(self)
+
+        @property
+        def receivers(self):
+            return tuple(self.items.values())
+
+        def add_receiver(self, key, receiver):
+            self.items[key] = receiver
+
+        def remove_receiver(self, key):
+            self.items.pop(key)
+
+        def start(self, _create_task):
+            self.start_calls += 1
+
+        async def async_stop(self):
+            self.stop_calls += 1
+
+    class FakeReceiver:
+        def __init__(self, device, baudrate, *, device_address):
+            self.device = device
+            self.baudrate = baudrate
+            self.device_address = device_address
+
+    class FakeController:
+        def __init__(self, _hass, _entry_id, _receiver):
+            self.async_load = AsyncMock()
+            self.async_stop = AsyncMock()
+
+    bus_module = importlib.import_module("abl.bus")
+    serial_module = importlib.import_module("abl.serial")
+    monkeypatch.setattr(bus_module, "AblSerialBus", FakeBus)
+    monkeypatch.setattr(serial_module, "AblSerialReceiver", FakeReceiver)
+
+    evcc_module = ModuleType("abl.evcc")
+    evcc_module.AblEvccController = FakeController
+    ha_const = ModuleType("homeassistant.const")
+    ha_const.Platform = SimpleNamespace(
+        SENSOR="sensor",
+        BINARY_SENSOR="binary_sensor",
+        NUMBER="number",
+        SWITCH="switch",
+    )
+    homeassistant = ModuleType("homeassistant")
+    homeassistant.const = ha_const
+    monkeypatch.setitem(sys.modules, "abl.evcc", evcc_module)
+    monkeypatch.setitem(sys.modules, "homeassistant", homeassistant)
+    monkeypatch.setitem(sys.modules, "homeassistant.const", ha_const)
+
+    hass = FakeHass(is_running=True)
+    entries = [
+        SimpleNamespace(
+            entry_id="box-one",
+            title="Garage",
+            data={
+                "device": "/dev/ttyUSB0",
+                "baudrate": 38400,
+                "device_address": 1,
+            },
+        ),
+        SimpleNamespace(
+            entry_id="box-two",
+            title="Carport",
+            data={
+                "device": "/dev/ttyUSB0",
+                "baudrate": 38400,
+                "device_address": 2,
+            },
+        ),
+    ]
+
+    assert await async_setup_entry(hass, entries[0])
+    assert await async_setup_entry(hass, entries[1])
+
+    assert len(buses) == 1
+    bus = buses[0]
+    assert set(bus.items) == {"box-one", "box-two"}
+    assert bus.start_calls == 2
+
+    assert await async_unload_entry(hass, entries[0])
+    assert set(bus.items) == {"box-two"}
+    assert bus.stop_calls == 0
+    assert "box-two" in hass.data["abl"]
+
+    assert await async_unload_entry(hass, entries[1])
+    assert bus.items == {}
+    assert bus.stop_calls == 1
+    assert "abl" not in hass.data
