@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-dev6
+
+- Poll holding registers 0x000F–0x0013 and expose the hardware maximum current from 0x000F.
+- Decode the hardware limit using the ABL reference scale (raw value / 244), with validation for unavailable or implausible values.
+- Refresh the value automatically after every successful RS485 response and retain raw diagnostic data.
+- Keep the hardware limit read-only; no write command is sent.
+
 ## 0.1.0-dev4
 
 - Poll holding-register blocks 0x002E–0x0032 and 0x0033–0x0035 using Modbus ASCII function 03.
