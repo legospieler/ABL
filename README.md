@@ -4,13 +4,13 @@ Home Assistant custom integration for monitoring and current-setpoint control of
 
 ## Communication
 
-The integration polls the configured serial device using Modbus ASCII function 03 (Read Holding Registers):
+The integration supports multiple ABL eMH1 wallboxes on one physical RS485 adapter. Add the integration once per wallbox, using the same serial device and baud rate and a distinct Modbus address (1–247) for each wallbox. Each entry creates a separate Home Assistant device with its own measurements, current setpoints and EVCC controls. The adapter is opened only once; requests to configured addresses are serialized and polled in turn. An unresponsive wallbox is bounded by the response timeout and does not permanently stop polling the other addresses. Removing one entry removes only that wallbox from the shared bus; the serial adapter closes when the last wallbox is removed. Removing a config entry also deletes its retained EVCC state. Existing single-wallbox entries are not migrated: remove the old ABL entry and add it again using the new name, serial device, baud rate and Modbus address.\n\nThe integration polls the configured serial device using Modbus ASCII function 03 (Read Holding Registers):
 
 - 0x000F–0x0013 (5 registers) for the hardware current limit
 - 0x002E–0x0032 (5 registers)
 - 0x0033–0x0035 (3 registers)
 
-The current serial defaults are 38400 baud, 8 data bits, even parity and 1 stop bit (8E1), with Modbus device address 1. These serial parameters must match the ABL protocol configuration.
+The default serial settings are 38400 baud, 8 data bits, even parity and 1 stop bit (8E1). All wallboxes on the same adapter must use the same serial settings; each wallbox must have a unique Modbus address.
 
 Register 0x002E is exposed as the ABL wallbox status. Its low byte is mapped to the IEC A/B/C/D state using the configured ABL status codes. Register 0x002F exposes CP detection (bit 15), reduced duty-cycle (bit 14), EN2 (bit 13), EN1 (bit 12) and duty-cycle (bits 11–0, 0.1 % per unit).
 
@@ -30,7 +30,7 @@ The integration exposes native entities for EVCC to write directly: EVCC-Ladefre
 
 ## Safety and scope
 
-The integration also exposes a `Ladestromvorgabe` slider from 0 A to the detected hardware maximum in 1 A steps. It writes one holding register at 0x0014 using Modbus ASCII function 16 and updates its displayed value only after a matching acknowledgement. Normal setpoints are encoded as `int(current × 16.6)`. A setpoint of 0 A uses the ABL-specific raw value `1000` (`0x03E8`); this is only a current setpoint and does not physically disable the wallbox. Reads and writes share a transaction lock so concurrent polling cannot consume a write acknowledgement. The integration does not change the separate physical charging-enable state and does not yet implement EVCC control or phase switching.
+The integration also exposes a `Ladestromvorgabe` slider from 0 A to the detected hardware maximum in 1 A steps. It writes one holding register at 0x0014 using Modbus ASCII function 16 and updates its displayed value only after a matching acknowledgement. Normal setpoints are encoded as `int(current × 16.6)`. A setpoint of 0 A uses the ABL-specific raw value `1000` (`0x03E8`); this is only a current setpoint and does not physically disable the wallbox. Reads and writes share a transaction lock so concurrent polling cannot consume a write acknowledgement. The integration does not change the separate physical charging-enable state or implement phase switching.
 
 Enable debug logging with this configuration:
 
