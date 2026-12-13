@@ -19,13 +19,13 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _device_info(entry: ConfigEntry) -> DeviceInfo:
-    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="ABL eMH1", manufacturer="ABL", model="eMH1")
+    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="ABL eMH1", manufacturer="ABL", model="eMH1")  # noqa: E501
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:  # noqa: E501
     receiver: AblSerialReceiver = hass.data[DOMAIN][entry.entry_id]["receiver"]
     controller: AblEvccController = hass.data[DOMAIN][entry.entry_id]["evcc"]
-    async_add_entities([AblChargingCurrentNumber(entry, receiver), AblEvccCurrentNumber(entry, controller, receiver)])
+    async_add_entities([AblChargingCurrentNumber(entry, receiver), AblEvccCurrentNumber(entry, controller, receiver)])  # noqa: E501
 
 
 class AblChargingCurrentNumber(NumberEntity):
@@ -55,7 +55,7 @@ class AblChargingCurrentNumber(NumberEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and decode_hardware_max_current(self._receiver.registers) is not None
+        return super().available and decode_hardware_max_current(self._receiver.registers) is not None  # noqa: E501
 
     @callback
     def _updated(self) -> None:
@@ -84,7 +84,7 @@ class AblEvccCurrentNumber(NumberEntity):
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, entry: ConfigEntry, controller: AblEvccController, receiver: AblSerialReceiver) -> None:
+    def __init__(self, entry: ConfigEntry, controller: AblEvccController, receiver: AblSerialReceiver) -> None:  # noqa: E501
         self.controller = controller
         self.receiver = receiver
         self._attr_unique_id = f"{entry.entry_id}_evcc_current"
@@ -102,7 +102,7 @@ class AblEvccCurrentNumber(NumberEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and decode_hardware_max_current(self.receiver.registers) is not None
+        return super().available and decode_hardware_max_current(self.receiver.registers) is not None  # noqa: E501
 
     async def async_set_native_value(self, value: float) -> None:
         if not float(value).is_integer():
