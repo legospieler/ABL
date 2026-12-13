@@ -1,17 +1,14 @@
 """Pure helpers for decoding ABL current measurements."""
 
 
-def decode_phase_current(registers: dict[int, int], phase: int) -> int | None:
-    """Decode one phase current from the ABL 0x0033–0x0035 response."""
+def decode_phase_current(registers: dict[int, int], phase: int) -> float | None:
+    """Decode one precise 0.1 A phase current from registers 0x0030–0x0032."""
     if phase not in (1, 2, 3):
         raise ValueError("Phase must be 1, 2 or 3")
-    reg34 = registers.get(0x0034)
-    reg35 = registers.get(0x0035)
-    if reg34 is None or reg35 is None:
+    raw = registers.get(0x002F + phase)
+    if raw is None or raw == 0x03E8 or raw > 800:
         return None
-    values = (reg34 & 0xFF, (reg35 >> 8) & 0xFF, reg35 & 0xFF)
-    value = values[phase - 1]
-    return value if value <= 80 else None
+    return raw / 10
 
 
 def decode_hardware_max_current(registers: dict[int, int]) -> int | None:

@@ -11,30 +11,44 @@ from abl.current import (
 
 @pytest.mark.parametrize(
     ("phase", "expected"),
-    [(1, 6), (2, 7), (3, 8)],
+    [(1, 0.6), (2, 0.7), (3, 0.8)],
 )
-def test_decode_phase_current_from_register_bytes(phase: int, expected: int) -> None:
-    """Each phase maps to its documented byte in registers 0x0034/0x0035."""
+def test_decode_phase_current_from_precise_registers(
+    phase: int, expected: float
+) -> None:
+    """Each phase maps to its 0.1 A register from 0x0030 through 0x0032."""
     registers = {
-        0x0034: 0xA106,  # state byte A1, followed by L1 current 6 A
-        0x0035: 0x0708,  # L2 current 7 A, L3 current 8 A
+        0x0030: 6,
+        0x0031: 7,
+        0x0032: 8,
     }
 
     assert decode_phase_current(registers, phase) == expected
 
 
-def test_phase_current_is_unavailable_until_both_registers_are_read() -> None:
-    assert decode_phase_current({0x0034: 0xA106}, 1) is None
+def test_phase_current_shows_sub_ampere_values() -> None:
+    """Sub-ampere readings must not be hidden by integer truncation."""
+    registers = {0x0030: 1, 0x0031: 1, 0x0032: 1}
+    assert [decode_phase_current(registers, phase) for phase in (1, 2, 3)] == [
+        0.1,
+        0.1,
+        0.1,
+    ]
+    assert decode_total_charging_power_kw(registers) == 0.069
 
 
-def test_phase_current_rejects_implausible_measurement() -> None:
-    registers = {0x0034: 0xA15A, 0x0035: 0x0708}
-    assert decode_phase_current(registers, 1) is None
+def test_phase_current_is_unavailable_until_register_is_read() -> None:
+    assert decode_phase_current({0x0030: 6}, 2) is None
+
+
+@pytest.mark.parametrize("raw", [0x03E8, 801, 0xFFFF])
+def test_phase_current_rejects_sentinel_and_implausible_measurement(raw: int) -> None:
+    assert decode_phase_current({0x0030: raw}, 1) is None
 
 
 def test_phase_current_rejects_unknown_phase() -> None:
     with pytest.raises(ValueError, match="Phase"):
-        decode_phase_current({0x0034: 0xA106, 0x0035: 0x0708}, 4)
+        decode_phase_current({0x0030: 6, 0x0031: 7, 0x0032: 8}, 4)
 
 
 @pytest.mark.parametrize(("raw", "expected"), [(0x0F3F, 16), (0x1E80, 32), (0x010B, 1)])
