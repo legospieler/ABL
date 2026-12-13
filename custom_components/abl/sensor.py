@@ -28,7 +28,7 @@ async def async_setup_entry(
 
 
 class AblProtocolStatusSensor(SensorEntity):
-    """Expose serial connection and raw receive diagnostics."""
+    """Expose serial connection and Modbus ASCII frame diagnostics."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -57,8 +57,9 @@ class AblProtocolStatusSensor(SensorEntity):
         self._attr_native_value = STATUS_LABELS[self._receiver.status]
         self._attr_extra_state_attributes = {
             "Empfangene_Bytes": self._receiver.received_bytes,
-            "Empfangsbloecke": self._receiver.block_count,
+            "Erkannte_Telegramme": self._receiver.frame_count,
+            "Ungueltige_Telegramme": self._receiver.invalid_frame_count,
             "Letzter_Empfang": self._receiver.last_received,
-            "Letzter_Block_hex": self._receiver.last_block_hex,
+            "Letztes_Telegramm_hex": self._receiver.last_frame_hex,
             "Letzter_Fehler": self._receiver.last_error,
         }

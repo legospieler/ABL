@@ -1,14 +1,14 @@
-"""Tests for the read-only serial receive transport."""
+""""Tests for the read-only Modbus ASCII receive transport."""
 
 import asyncio
 import logging
 
 import pytest
 
-from abl.serial import (
-    AblSerialReceiver,
-    iter_idle_delimited_blocks,
-)
+from abl.serial import AblSerialReceiver, ModbusAsciiParser
+
+# :010300000001FB\r\n: address=01, function=03, data=0001, LRC=FB.
+VALID_FRAME = b":010300000001FB\\r\\n"
 
 
 class QueueReader:
@@ -22,7 +22,7 @@ class QueueReader:
 
 
 class FakeWriter:
-    """Writer that records closure and rejects any outbound serial data."""
+    """Writer that rejects outbound serial data."""
 
     def __init__(self) -> None:
         self.closed = False
@@ -40,51 +40,52 @@ class FakeWriter:
         self.closed_event.set()
 
 
-@pytest.mark.asyncio
-async def test_adjacent_reads_are_grouped_into_one_idle_delimited_block() -> None:
-    """Reads arriving before the idle gap belong to one capture block."""
-    reader = QueueReader()
-    task = asyncio.create_task(collect_blocks(reader, idle_gap=0.03))
-    await reader.queue.put(b"\x01\x03")
-    await asyncio.sleep(0.005)
-    await reader.queue.put(b"\x02\x00")
-    await asyncio.sleep(0.05)
-    await reader.queue.put(b"")
-    assert await task == [b"\x01\x03\x02\x00"]
+def test_parser_handles_fragmented_and_concatenated_frames() -> None:
+    """Frames are parsed independently of serial read chunk boundaries."""
+    parser = ModbusAsciiParser()
+    assert parser.feed(VALID_FRAME[:5]) == []
+    assert parser.feed(VALID_FRAME[5:] + VALID_FRAME) == [VALID_FRAME, VALID_FRAME]
+    assert parser.invalid_frames == 0
 
 
-@pytest.mark.asyncio
-async def test_idle_gap_splits_capture_blocks() -> None:
-    """A quiet line separates blocks without claiming protocol framing."""
-    reader = QueueReader()
-    task = asyncio.create_task(collect_blocks(reader, idle_gap=0.02))
-    await reader.queue.put(b"\xaa\xbb")
-    await asyncio.sleep(0.04)
-    await reader.queue.put(b"\xcc")
-    await asyncio.sleep(0.04)
-    await reader.queue.put(b"")
-    assert await task == [b"\xaa\xbb", b"\xcc"]
-
-
-@pytest.mark.asyncio
-async def test_receive_updates_counters_and_logs_hex(
+def test_parser_rejects_bad_lrc_and_recovers_for_next_frame(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Raw receive blocks update diagnostics and are logged in hexadecimal."""
+    """An invalid frame is discarded without losing the following frame."""
+    parser = ModbusAsciiParser()
+    bad = b":010300000001FA\\r\\n"
+    with caplog.at_level(logging.WARNING, logger="abl.serial"):
+        assert parser.feed(bad + VALID_FRAME) == [VALID_FRAME]
+    assert parser.invalid_frames == 1
+    assert "LRC mismatch" in caplog.text
+
+
+def test_parser_ignores_noise_and_incomplete_frame() -> None:
+    """Noise before a start marker is ignored; incomplete frames are buffered."""
+    parser = ModbusAsciiParser()
+    assert parser.feed(b"noise" + VALID_FRAME[:-2]) == []
+    assert parser.feed(VALID_FRAME[-2:]) == [VALID_FRAME]
+
+
+@pytest.mark.asyncio
+async def test_receive_counts_and_logs_valid_frames(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Valid frames update diagnostics and are logged as hexadecimal."""
     reader = QueueReader()
-    receiver = AblSerialReceiver("/dev/ttyTEST", 9600, idle_gap=0.02)
+    receiver = AblSerialReceiver("/dev/ttyTEST", 38400)
     task = asyncio.create_task(receiver._receive(reader))
     with caplog.at_level(logging.DEBUG, logger="abl.serial"):
-        await reader.queue.put(b"\x01\x02\xfe")
-        await asyncio.sleep(0.04)
+        await reader.queue.put(VALID_FRAME[:7])
+        await reader.queue.put(VALID_FRAME[7:])
         await reader.queue.put(b"")
     await task
-    assert receiver.received_bytes == 3
-    assert receiver.block_count == 1
-    assert receiver.last_block_hex == "01 02 FE"
+    assert receiver.received_bytes == len(VALID_FRAME)
+    assert receiver.frame_count == 1
+    assert receiver.invalid_frame_count == 0
+    assert receiver.last_frame_hex == VALID_FRAME.hex(" ").upper()
     assert receiver.last_received is not None
-    assert "01 02 FE" in caplog.text
-    assert "protocol not decoded" in caplog.text
+    assert receiver.last_frame_hex in caplog.text
 
 
 @pytest.mark.asyncio
@@ -101,7 +102,7 @@ async def test_receiver_closes_port_and_never_transmits() -> None:
 
     receiver = AblSerialReceiver(
         "/dev/ttyTEST",
-        9600,
+        38400,
         connection_factory=open_fake_serial,
         reconnect_delay=60,
     )
@@ -115,20 +116,3 @@ async def test_receiver_closes_port_and_never_transmits() -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert receiver.status == "disconnected"
-
-
-@pytest.mark.asyncio
-async def test_empty_stream_returns_without_creating_a_block() -> None:
-    """An empty stream ends cleanly."""
-    reader = QueueReader()
-    await reader.queue.put(b"")
-    blocks = await collect_blocks(reader, idle_gap=0.01)
-    assert blocks == []
-
-
-async def collect_blocks(reader: QueueReader, *, idle_gap: float) -> list[bytes]:
-    """Collect all blocks from a test reader."""
-    blocks = []
-    async for block in iter_idle_delimited_blocks(reader, idle_gap=idle_gap):
-        blocks.append(block)
-    return blocks

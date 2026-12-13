@@ -4,33 +4,33 @@ Eigenständige Home-Assistant-Integration für die ABL eMH1 Wallbox.
 
 ## Entwicklungsstand
 
-**0.1.0-dev2 – Read-only RS485-Empfang**
+**0.1.0-dev3 – Read-only Modbus-ASCII-Parser**
 
-Die Integration kann jetzt eine serielle Verbindung öffnen, empfangene Bytes erfassen und rohe Empfangsblöcke protokollieren.
+Die Integration öffnet eine serielle Verbindung, verarbeitet den Bytestrom unabhängig von den Lesegrenzen und erkennt vollständige Modbus-ASCII-Telegramme.
 
 - Einrichtung über die Home-Assistant-Konfigurationsoberfläche
 - Auswahl des seriellen Gerätepfads und der Baudrate
 - Read-only RS485-Empfang über Home Assistants serialx-Laufzeit
 - automatische Wiederverbindung nach Verbindungsfehlern
-- Hex-Protokollierung empfangener Datenblöcke auf Debug-Level
-- Diagnose-Entität mit Verbindungsstatus, Byte-/Blockzähler, letztem Empfang, letztem Hex-Block und letztem Fehler
+- Erkennung von ':'-Start, CRLF-Ende, ASCII-Hex-Nutzdaten und Modbus-LRC
+- Prüfung der LRC-Prüfsumme und Verwerfen fehlerhafter Telegramme
+- Diagnose-Entität mit Verbindungsstatus, Byte-/Telegrammzähler, ungültigen Telegrammen und letztem gültigen Hex-Telegramm
 
-### Wichtige Protokollgrenze
+### Protokollrahmen
 
-Die Empfangsblöcke werden anhand einer konfigurationsinternen Ruhezeit von 50 ms gruppiert. Das ist ausschließlich eine Hilfestellung für Mitschnitte. Es ist **keine bestätigte Telegrammgrenze des ABL-Protokolls**. Die Daten werden weder als gültige ABL-Telegramme bewertet noch dekodiert.
+Die Telegrammabgrenzung folgt dem standardisierten Modbus-ASCII-Rahmen: Doppelpunkt als Startzeichen, ASCII-Hexadezimalzeichen für Adresse/PDU/LRC und CRLF als Abschluss. Die LRC-Prüfung erfolgt über die dekodierten Bytes; die Summe einschließlich LRC muss modulo 256 null ergeben. Der Parser verarbeitet fragmentierte und zusammengefasste serielle Lesevorgänge ohne zeitbasierte Abgrenzung.
 
-Es werden keine Bytes an die Wallbox gesendet. Es werden keine Modbus-Register gelesen oder Schreibbefehle ausgeführt. Die serielle Datenrahmung verwendet vorerst die Standardparameter der Serialx-Bibliothek; Baudrate und elektrische/protokollseitige Parameter müssen anhand belastbarer ABL-Unterlagen oder eines Referenzmitschnitts bestätigt werden.
+Es werden weiterhin keine Bytes an die Wallbox gesendet. Registerinhalte, ABL-spezifische Funktions-/Adressbelegung und Schreibbefehle werden noch nicht dekodiert oder verwendet. Die konkreten ABL-Geräteparameter (insbesondere Baudrate und Parität) müssen vor dem Hardwareeinsatz mit der Herstellerunterlage abgeglichen werden.
 
 Für die serielle Kommunikation wird Home Assistants serialx verwendet. Dafür ist Home Assistant 2026.5 oder neuer erforderlich.
 
 ## Geplante Entwicklung
 
-1. ABL-Protokoll anhand belastbarer Dokumentation und Busmitschnitten identifizieren
-2. Verifizierte Telegrammrahmen, Prüfsummen und Antwortdekodierung implementieren
-3. IEC-Zustandsrückmeldung A/B/C/D aus der Wallbox
-4. Verifizierte Ladestromregelung und getrennte physische Wallbox-Ladefreigabe
-5. EVCC-Freigabe mit sicherer Soft-Disable-Logik
-6. optionale, rückmeldeüberwachte 1-/3-Phasenumschaltung
+1. ABL-spezifische Telegramminhalte anhand belastbarer Dokumentation und Busmitschnitten dekodieren
+2. IEC-Zustandsrückmeldung A/B/C/D aus der Wallbox
+3. Verifizierte Ladestromregelung und getrennte physische Wallbox-Ladefreigabe
+4. EVCC-Freigabe mit sicherer Soft-Disable-Logik
+5. optionale, rückmeldeüberwachte 1-/3-Phasenumschaltung
 
 ## Installation
 
@@ -47,7 +47,7 @@ logger:
     custom_components.abl: debug
 ```
 
-Die Hex-Blöcke erscheinen im Home-Assistant-Protokoll. Sie enthalten rohe Busdaten; Mitschnitte vor dem Teilen auf möglicherweise enthaltene Geräte- oder Nutzdaten prüfen.
+Die Hex-Telegramme erscheinen im Home-Assistant-Protokoll. Mitschnitte vor dem Teilen auf möglicherweise enthaltene Geräte- oder Nutzdaten prüfen.
 
 ## Lizenz
 

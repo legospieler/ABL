@@ -1,14 +1,10 @@
-"""Read-only serial transport for the ABL eMH1.
-
-Idle-gap grouping is a capture aid, not a validated ABL frame parser.
-No bytes are ever written to the serial transport.
-"""
+""""Read-only Modbus ASCII transport for the ABL eMH1."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,35 +13,69 @@ from serialx import SerialException, open_serial_connection
 _LOGGER = logging.getLogger(__name__)
 
 READ_SIZE = 256
-# This quiet-line delimiter is for readable captures only. It is not a
-# validated ABL protocol timing constant.
-CAPTURE_IDLE_GAP = 0.05
 RECONNECT_DELAY = 5.0
+FRAME_START = ord(":")
+FRAME_END = b"\\r\\n"
+MAX_FRAME_LENGTH = 513
 
 
-async def iter_idle_delimited_blocks(
-    reader: Any,
-    *,
-    idle_gap: float = CAPTURE_IDLE_GAP,
-    read_size: int = READ_SIZE,
-) -> AsyncIterator[bytes]:
-    """Yield byte blocks separated by a period of line silence."""
-    while data := await reader.read(read_size):
-        block = bytearray(data)
+class ModbusAsciiParser:
+    """Incrementally extract and validate standard Modbus ASCII frames.
+
+    A frame is ':' followed by an even number of ASCII hexadecimal characters
+    (address, PDU and LRC), terminated by CRLF. The LRC is valid when the
+    low byte of the sum of all decoded bytes is zero.
+    """
+
+    def __init__(self) -> None:
+        self._buffer = bytearray()
+        self.invalid_frames = 0
+
+    def feed(self, data: bytes) -> list[bytes]:
+        """Add arbitrary serial chunks and return complete valid frames."""
+        self._buffer.extend(data)
+        frames: list[bytes] = []
+
         while True:
-            try:
-                data = await asyncio.wait_for(reader.read(read_size), timeout=idle_gap)
-            except TimeoutError:
+            start = self._buffer.find(bytes((FRAME_START,)))
+            if start < 0:
+                self._buffer.clear()
                 break
-            if not data:
-                yield bytes(block)
-                return
-            block.extend(data)
-        yield bytes(block)
+            if start:
+                del self._buffer[:start]
+
+            end = self._buffer.find(FRAME_END, 1)
+            if end < 0:
+                if len(self._buffer) > MAX_FRAME_LENGTH:
+                    del self._buffer[0]
+                    self.invalid_frames += 1
+                    continue
+                break
+
+            raw_frame = bytes(self._buffer[: end + len(FRAME_END)])
+            del self._buffer[: end + len(FRAME_END)]
+            payload = raw_frame[1:-2]
+            if not payload or len(payload) % 2:
+                self.invalid_frames += 1
+                _LOGGER.warning("Invalid Modbus ASCII frame length: %s", raw_frame.hex(" ").upper())
+                continue
+            try:
+                decoded = bytes.fromhex(payload.decode("ascii"))
+            except (UnicodeDecodeError, ValueError):
+                self.invalid_frames += 1
+                _LOGGER.warning("Non-hexadecimal Modbus ASCII frame: %s", raw_frame.hex(" ").upper())
+                continue
+            if sum(decoded) & 0xFF:
+                self.invalid_frames += 1
+                _LOGGER.warning("Modbus ASCII LRC mismatch: %s", raw_frame.hex(" ").upper())
+                continue
+            frames.append(raw_frame)
+
+        return frames
 
 
 class AblSerialReceiver:
-    """Maintain a read-only serial connection and capture incoming data."""
+    """Maintain a read-only serial connection and parse Modbus ASCII frames."""
 
     def __init__(
         self,
@@ -54,22 +84,21 @@ class AblSerialReceiver:
         *,
         connection_factory: Callable[..., Any] = open_serial_connection,
         reconnect_delay: float = RECONNECT_DELAY,
-        idle_gap: float = CAPTURE_IDLE_GAP,
     ) -> None:
         """Initialize the receiver."""
         self.device = device
         self.baudrate = baudrate
         self._connection_factory = connection_factory
         self._reconnect_delay = reconnect_delay
-        self._idle_gap = idle_gap
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._listeners: list[Callable[[], None]] = []
         self.status = "disconnected"
         self.last_error: str | None = None
         self.received_bytes = 0
-        self.block_count = 0
-        self.last_block_hex: str | None = None
+        self.frame_count = 0
+        self.invalid_frame_count = 0
+        self.last_frame_hex: str | None = None
         self.last_received: str | None = None
 
     def add_listener(self, listener: Callable[[], None]) -> None:
@@ -143,17 +172,19 @@ class AblSerialReceiver:
             self._set_status("disconnected")
 
     async def _receive(self, reader: Any) -> None:
-        """Capture incoming data blocks without interpreting their contents."""
-        async for block in iter_idle_delimited_blocks(reader, idle_gap=self._idle_gap):
-            self.received_bytes += len(block)
-            self.block_count += 1
-            self.last_block_hex = block.hex(" ").upper()
-            self.last_received = datetime.now(UTC).isoformat()
-            _LOGGER.debug(
-                "ABL eMH1 RS485 RX block %d (%d bytes, idle-delimited; "
-                "protocol not decoded): %s",
-                self.block_count,
-                len(block),
-                self.last_block_hex,
-            )
+        """Read arbitrary chunks and emit only complete valid ASCII frames."""
+        parser = ModbusAsciiParser()
+        while data := await reader.read(READ_SIZE):
+            self.received_bytes += len(data)
+            frames = parser.feed(data)
+            self.invalid_frame_count = parser.invalid_frames
+            for frame in frames:
+                self.frame_count += 1
+                self.last_frame_hex = frame.hex(" ").upper()
+                self.last_received = datetime.now(UTC).isoformat()
+                _LOGGER.debug(
+                    "ABL eMH1 RS485 Modbus ASCII RX frame %d: %s",
+                    self.frame_count,
+                    self.last_frame_hex,
+                )
             self._notify()
