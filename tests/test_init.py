@@ -2,7 +2,7 @@
 
 import importlib
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -109,9 +109,22 @@ async def test_setup_registers_started_listener_before_storage_load() -> None:
     serial_module = importlib.import_module("abl.serial")
     fake_evcc_module = ModuleType("abl.evcc")
     fake_evcc_module.AblEvccController = Mock(return_value=controller)
+    fake_ha_const = ModuleType("homeassistant.const")
+    fake_ha_const.Platform = SimpleNamespace(
+        SENSOR="sensor", BINARY_SENSOR="binary_sensor", NUMBER="number", SWITCH="switch"
+    )
+    fake_homeassistant = ModuleType("homeassistant")
+    fake_homeassistant.const = fake_ha_const
     with (
         patch.object(serial_module, "AblSerialReceiver", return_value=receiver),
-        patch.dict(sys.modules, {"abl.evcc": fake_evcc_module}),
+        patch.dict(
+            sys.modules,
+            {
+                "abl.evcc": fake_evcc_module,
+                "homeassistant": fake_homeassistant,
+                "homeassistant.const": fake_ha_const,
+            },
+        ),
     ):
         assert await async_setup_entry(hass, entry)
 
