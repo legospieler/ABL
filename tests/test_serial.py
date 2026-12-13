@@ -162,3 +162,19 @@ async def test_receiver_polls_and_updates_hardware_max_current_registers() -> No
     assert writer.writes == [request]
     assert [receiver.registers[0x000F + i] for i in range(5)] == values
     assert receiver.successful_responses == 1
+
+
+@pytest.mark.asyncio
+async def test_receiver_skips_late_response_from_another_register_block() -> None:
+    """A delayed five-register reply must not overwrite the 0x000F cache."""
+    stale = make_response(1, [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640])
+    current = make_response(1, [0x0F3F, 0x010B, 0x0085, 0x0085, 0x0085])
+    request = build_read_holding_registers_request(0x000F, 5)
+    reader = FakeReader(stale + current)
+    writer = FakeWriter()
+    receiver = AblSerialReceiver("/dev/null", 38400)
+
+    await receiver._read_register_block(reader, writer, 0x000F, 5)
+
+    assert receiver.registers[0x000F] == 0x0F3F
+    assert receiver.successful_responses == 1
