@@ -182,7 +182,6 @@ async def test_receiver_skips_late_response_from_another_register_block() -> Non
     assert receiver.successful_responses == 1
 
 
-
 def test_current_setpoint_encoding_includes_zero_amp_special_case() -> None:
     """Zero amps maps to ABL's special duty-cycle value, not a UI minimum."""
     assert encode_current_setpoint(0) == 0x03E8
