@@ -8,7 +8,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from serialx import Parity, SerialException, StopBits, open_serial_connection
+import serial_asyncio_fast as serial_asyncio
+from serial import SerialException
 
 from .current import decode_hardware_max_current
 
@@ -200,7 +201,7 @@ class AblSerialReceiver:
         device: str,
         baudrate: int,
         *,
-        connection_factory: Callable[..., Any] = open_serial_connection,
+        connection_factory: Callable[..., Any] = serial_asyncio.open_serial_connection,
         reconnect_delay: float = 5.0,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
         device_address: int = DEFAULT_DEVICE_ADDRESS,
@@ -280,9 +281,10 @@ class AblSerialReceiver:
                     reader, writer = await self._connection_factory(
                         url=self.device,
                         baudrate=self.baudrate,
-                        byte_size=8,
-                        parity=Parity.EVEN,
-                        stopbits=StopBits.ONE,
+                        bytesize=8,
+                        parity="E",
+                        stopbits=1,
+                        timeout=1,
                     )
                     self._reader, self._writer = reader, writer
                     self._set_status("connected")

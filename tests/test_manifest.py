@@ -10,6 +10,6 @@ def test_manifest() -> None:
     )
     assert manifest["domain"] == "abl"
     assert manifest["config_flow"] is True
-    assert manifest["requirements"] == ["serialx>=1.15.1"]
+    assert manifest["requirements"] == ["pyserial-asyncio-fast>=0.11"]
     assert manifest["version"] == "0.1.0-dev10"
     assert manifest["iot_class"] == "local_polling"
