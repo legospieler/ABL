@@ -1,0 +1,99 @@
+"""Tests for shared ABL RS485 bus ownership and multi-address polling."""
+
+import asyncio
+
+import pytest
+
+from abl.bus import AblSerialBus
+from abl.serial import AblSerialReceiver
+
+
+class FakeReader:
+    """Reader placeholder; register reads are replaced in these bus tests."""
+
+
+class FakeWriter:
+    """Track closing of the single shared serial writer."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def wait_closed(self) -> None:
+        return
+
+
+@pytest.mark.asyncio
+async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
+    """All wallboxes share one adapter while retaining separate Modbus IDs."""
+    calls: list[tuple[int, int]] = []
+    opened: list[tuple[str, int]] = []
+    writer = FakeWriter()
+
+    async def connection_factory(**kwargs):
+        opened.append((kwargs["url"], kwargs["baudrate"]))
+        return FakeReader(), writer
+
+    bus = AblSerialBus(
+        "/dev/ttyUSB0",
+        38400,
+        connection_factory=connection_factory,
+        reconnect_delay=0.01,
+        poll_interval=0.01,
+    )
+    first = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)
+    second = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=2)
+    bus.add_receiver("first", first)
+    bus.add_receiver("second", second)
+
+    async def record_read(_reader, _writer, start, _count):
+        calls.append((current_address[0], start))
+
+    current_address = [0]
+    for receiver in (first, second):
+        original = receiver._read_register_block
+
+        async def wrapped(reader, serial_writer, start, count, *, _original=original, _receiver=receiver):
+            current_address[0] = _receiver.device_address
+            await record_read(reader, serial_writer, start, count)
+
+        receiver._read_register_block = wrapped
+
+    task = asyncio.create_task(bus.async_run())
+    try:
+        for _ in range(100):
+            if len(calls) >= 6:
+                break
+            await asyncio.sleep(0.001)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert opened == [("/dev/ttyUSB0", 38400)]
+    assert set(calls) == {
+        (1, 0x000F), (1, 0x002E), (1, 0x0033),
+        (2, 0x000F), (2, 0x002E), (2, 0x0033),
+    }
+    assert writer.closed
+
+
+def test_wallboxes_share_one_transaction_lock() -> None:
+    bus = AblSerialBus("/dev/ttyUSB0", 38400)
+    first = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)
+    second = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=2)
+
+    bus.add_receiver("one", first)
+    bus.add_receiver("two", second)
+
+    assert first._io_lock is second._io_lock
+    assert first._io_lock is bus._io_lock
+
+
+def test_duplicate_registration_is_rejected() -> None:
+    bus = AblSerialBus("/dev/ttyUSB0", 38400)
+    bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400))
+    with pytest.raises(ValueError, match="Duplicate wallbox"):
+        bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400))
