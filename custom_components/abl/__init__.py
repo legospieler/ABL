@@ -41,7 +41,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         device=entry.data[CONF_DEVICE], baudrate=entry.data[CONF_BAUDRATE]
     )
     controller = AblEvccController(hass, entry.entry_id, receiver)
-    await controller.async_load()
     runtime_data: dict[str, Any] = {
         "receiver": receiver,
         "evcc": controller,
@@ -49,10 +48,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime_data
     try:
-        # Register the one-shot listener before forwarding platforms. Platform
-        # setup can yield to the event loop; registering afterwards risks missing
-        # homeassistant_started and leaving the receiver idle forever.
+        # This must be the first operation that can yield to the event loop.
+        # In particular, Store.async_load() below may yield long enough for
+        # homeassistant_started to fire during HA startup. Registering after it
+        # would miss the one-shot event and leave RS485 idle until a manual reload.
         runtime_data["start_unsub"] = _schedule_receiver_start(hass, receiver)
+        await controller.async_load()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         if runtime_data["start_unsub"] is not None:
