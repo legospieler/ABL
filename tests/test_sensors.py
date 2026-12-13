@@ -2,7 +2,7 @@
 
 import pytest
 
-from abl.sensor import decode_phase_current
+from abl.current import decode_phase_current
 
 
 @pytest.mark.parametrize(
