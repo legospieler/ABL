@@ -41,7 +41,7 @@ async def test_receiver_start_waits_for_running_state_then_stops_watcher() -> No
     hass.is_running = True
     await asyncio.sleep(0.01)
 
-    receiver.start.assert_called_once_with(hass.async_create_task)
+    fake_bus.start.assert_called_once_with(hass.async_create_task)
     cancel_watcher()
     await asyncio.sleep(0)
     receiver.start.assert_called_once()
@@ -75,7 +75,7 @@ async def test_setup_starts_receiver_when_ha_becomes_running() -> None:
     hass = FakeHass(is_running=False)
     entry = Mock()
     entry.entry_id = "test-entry"
-    entry.data = {"device": "/dev/ttyUSB0", "baudrate": 38400}
+    entry.data = {"device": "/dev/ttyUSB0", "baudrate": 38400, "device_address": 1}
     receiver = Mock()
     controller = Mock()
 
@@ -87,6 +87,8 @@ async def test_setup_starts_receiver_when_ha_becomes_running() -> None:
     receiver.async_stop = AsyncMock()
 
     serial_module = importlib.import_module("abl.serial")
+    bus_module = importlib.import_module("abl.bus")
+    fake_bus = Mock()
     fake_evcc_module = ModuleType("abl.evcc")
     fake_evcc_module.AblEvccController = Mock(return_value=controller)
     fake_ha_const = ModuleType("homeassistant.const")
@@ -97,6 +99,7 @@ async def test_setup_starts_receiver_when_ha_becomes_running() -> None:
     fake_homeassistant.const = fake_ha_const
     with (
         patch.object(serial_module, "AblSerialReceiver", return_value=receiver),
+        patch.object(bus_module, "AblSerialBus", return_value=fake_bus),
         patch.dict(
             sys.modules,
             {
