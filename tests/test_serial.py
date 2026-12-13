@@ -48,16 +48,15 @@ def test_parser_handles_fragmented_and_concatenated_frames() -> None:
     assert parser.invalid_frames == 0
 
 
-def test_parser_rejects_bad_lrc_and_recovers_for_next_frame(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+def test_parser_rejects_bad_lrc_and_recovers_for_next_frame() -> None:
     """An invalid frame is discarded without losing the following frame."""
     parser = ModbusAsciiParser()
     bad = b":010300000001FA\r\n"
-    with caplog.at_level(logging.WARNING, logger="abl.serial"):
+    with patch("abl.serial._LOGGER.warning") as log_warning:
         assert parser.feed(bad + VALID_FRAME) == [VALID_FRAME]
     assert parser.invalid_frames == 1
-    assert "LRC mismatch" in caplog.text
+    log_warning.assert_called_once()
+    assert "LRC mismatch" in log_warning.call_args.args[0]
 
 
 def test_parser_ignores_noise_and_incomplete_frame() -> None:
@@ -73,11 +72,12 @@ async def test_receive_counts_and_logs_valid_frames() -> None:
     reader = QueueReader()
     receiver = AblSerialReceiver("/dev/ttyTEST", 38400)
     task = asyncio.create_task(receiver._receive(reader))
-    with caplog.at_level(logging.DEBUG, logger="abl.serial"):
+    with patch("abl.serial._LOGGER.debug") as log_debug:
         await reader.queue.put(VALID_FRAME[:7])
         await reader.queue.put(VALID_FRAME[7:])
         await reader.queue.put(b"")
-    await task
+        await asyncio.sleep(0)
+        await task
     assert receiver.received_bytes == len(VALID_FRAME)
     assert receiver.frame_count == 1
     assert receiver.invalid_frame_count == 0
