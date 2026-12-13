@@ -62,9 +62,9 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 vol.Required(CONF_NAME, default="ABL eMH1"): str,
                 vol.Required(CONF_DEVICE, default="/dev/ttyUSB0"): str,
-                vol.Required(
-                    CONF_BAUDRATE, default=DEFAULT_BAUDRATE
-                ): vol.In(BAUDRATES),
+                vol.Required(CONF_BAUDRATE, default=DEFAULT_BAUDRATE): vol.In(
+                    BAUDRATES
+                ),
                 vol.Required(
                     CONF_DEVICE_ADDRESS, default=DEFAULT_DEVICE_ADDRESS
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=247)),
