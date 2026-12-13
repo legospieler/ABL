@@ -14,7 +14,8 @@ _LOGGER = logging.getLogger(__name__)
 READ_SIZE = 256
 DEFAULT_DEVICE_ADDRESS = 1
 DEFAULT_POLL_INTERVAL = 1.0
-REGISTER_BLOCKS = ((0x002E, 5), (0x0033, 3))
+# Register 0x000F contains the hardware current limit; read its five-register block.
+REGISTER_BLOCKS = ((0x000F, 5), (0x002E, 5), (0x0033, 3))
 RESPONSE_TIMEOUT = 1.0
 FRAME_STARTS = (ord(":"), ord(">"))
 FRAME_END = b"\r\n"
@@ -340,6 +341,18 @@ class AblSerialReceiver:
                     )
                 except ValueError as err:
                     _LOGGER.warning("Ignoring unexpected ABL response: %s", err)
+                    continue
+                # ABL echoes the low byte of the requested start address
+                # in the high byte of the first returned register (for example
+                # 0x0F3F for a read beginning at 0x000F). This distinguishes
+                # delayed replies from the other five-register block.
+                if values[0] >> 8 != start_address & 0xFF:
+                    _LOGGER.warning(
+                        "Ignoring ABL response for unexpected register block "
+                        "0x%04X (first register 0x%04X)",
+                        start_address,
+                        values[0],
+                    )
                     continue
                 for offset, value in enumerate(values):
                     self.registers[start_address + offset] = value

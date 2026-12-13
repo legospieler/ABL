@@ -65,6 +65,7 @@ def test_read_requests_use_documented_register_blocks() -> None:
     """Requests address the exact two documented register ranges."""
     assert build_read_holding_registers_request(0x002E, 5) == b":0103002E0005C9\r\n"
     assert build_read_holding_registers_request(0x0033, 3) == b":010300330003C6\r\n"
+    assert build_read_holding_registers_request(0x000F, 5) == b":0103000F0005E8\r\n"
 
 
 def test_request_rejects_invalid_ranges() -> None:
@@ -147,3 +148,32 @@ def test_status_register_example_values() -> None:
     assert values[1] & 0x8000
     assert values[1] & 0x0FFF == 0x010A
     assert (values[1] & 0x0FFF) / 10 == 26.6
+
+
+@pytest.mark.asyncio
+async def test_receiver_polls_and_updates_hardware_max_current_registers() -> None:
+    """A valid 0x000F response updates the full five-register block."""
+    values = [0x0F3F, 0x010B, 0x0085, 0x0085, 0x0085]
+    request = build_read_holding_registers_request(0x000F, 5)
+    reader = FakeReader(request + make_response(1, values))
+    writer = FakeWriter()
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    await receiver._read_register_block(reader, writer, 0x000F, 5)
+    assert writer.writes == [request]
+    assert [receiver.registers[0x000F + i] for i in range(5)] == values
+    assert receiver.successful_responses == 1
+
+
+@pytest.mark.asyncio
+async def test_receiver_skips_late_response_from_another_register_block() -> None:
+    """A delayed five-register reply must not overwrite the 0x000F cache."""
+    stale = make_response(1, [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640])
+    current = make_response(1, [0x0F3F, 0x010B, 0x0085, 0x0085, 0x0085])
+    reader = FakeReader(stale + current)
+    writer = FakeWriter()
+    receiver = AblSerialReceiver("/dev/null", 38400)
+
+    await receiver._read_register_block(reader, writer, 0x000F, 5)
+
+    assert receiver.registers[0x000F] == 0x0F3F
+    assert receiver.successful_responses == 1
