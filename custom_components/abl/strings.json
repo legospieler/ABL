@@ -4,24 +4,18 @@
       "user": {
         "title": "Connect ABL eMH1",
         "description": "Configure the wallbox serial interface.",
-        "data": {
-          "device": "Serial device",
-          "baudrate": "Baud rate"
-        }
+        "data": {"device": "Serial device", "baudrate": "Baud rate"}
       }
     },
-    "error": {
-      "invalid_path": "Enter an absolute device path."
-    },
-    "abort": {
-      "already_configured": "This serial interface is already configured."
-    }
+    "error": {"invalid_path": "Enter an absolute device path."},
+    "abort": {"already_configured": "This serial interface is already configured."}
   },
   "entity": {
     "number": {
-      "charging_current": {
-        "name": "Charging current setpoint"
-      }
-    }
+      "charging_current": {"name": "Charging current setpoint"},
+      "evcc_current": {"name": "EVCC current setpoint"}
+    },
+    "switch": {"evcc_enable": {"name": "EVCC charging enable"}},
+    "binary_sensor": {"evcc_enabled": {"name": "EVCC enabled"}}
   }
 }
