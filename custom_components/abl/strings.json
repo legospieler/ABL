@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect ABL eMH1",
+        "description": "Configure the wallbox serial interface.",
+        "data": {
+          "device": "Serial device",
+          "baudrate": "Baud rate"
+        }
+      }
+    },
+    "error": {
+      "invalid_path": "Enter an absolute device path."
+    },
+    "abort": {
+      "already_configured": "This serial interface is already configured."
+    }
+  }
+}

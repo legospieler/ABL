@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ABL eMH1 verbinden",
+        "description": "Serielle Schnittstelle der Wallbox konfigurieren.",
+        "data": {
+          "device": "Serielles Gerät",
+          "baudrate": "Baudrate"
+        }
+      }
+    },
+    "error": {
+      "invalid_path": "Bitte einen absoluten Gerätepfad angeben."
+    },
+    "abort": {
+      "already_configured": "Diese serielle Schnittstelle ist bereits eingerichtet."
+    }
+  }
+}
