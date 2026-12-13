@@ -48,16 +48,27 @@ async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
     bus.add_receiver("first", first)
     bus.add_receiver("second", second)
 
-    async def record_read(_reader, _writer, start, _count):
-        calls.append((current_address[0], start))
+    current_address = 0
 
-    current_address = [0]
+    async def record_read(_reader, _writer, start, _count, address):
+        calls.append((address, start))
+
     for receiver in (first, second):
-        original = receiver._read_register_block
-
-        async def wrapped(reader, serial_writer, start, count, *, _original=original, _receiver=receiver):
-            current_address[0] = _receiver.device_address
-            await record_read(reader, serial_writer, start, count)
+        async def wrapped(
+            reader,
+            serial_writer,
+            start,
+            count,
+            *,
+            _receiver=receiver,
+        ):
+            await record_read(
+                reader,
+                serial_writer,
+                start,
+                count,
+                _receiver.device_address,
+            )
 
         receiver._read_register_block = wrapped
 
@@ -74,8 +85,12 @@ async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
 
     assert opened == [("/dev/ttyUSB0", 38400)]
     assert set(calls) == {
-        (1, 0x000F), (1, 0x002E), (1, 0x0033),
-        (2, 0x000F), (2, 0x002E), (2, 0x0033),
+        (1, 0x000F),
+        (1, 0x002E),
+        (1, 0x0033),
+        (2, 0x000F),
+        (2, 0x002E),
+        (2, 0x0033),
     }
     assert writer.closed
 
@@ -92,8 +107,26 @@ def test_wallboxes_share_one_transaction_lock() -> None:
     assert first._io_lock is bus._io_lock
 
 
-def test_duplicate_registration_is_rejected() -> None:
+def test_duplicate_registration_and_modbus_addresses_are_rejected() -> None:
     bus = AblSerialBus("/dev/ttyUSB0", 38400)
-    bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400))
+    bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1))
     with pytest.raises(ValueError, match="Duplicate wallbox"):
-        bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400))
+        bus.add_receiver("one", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=2))
+    with pytest.raises(ValueError, match="already in use"):
+        bus.add_receiver("two", AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1))
+
+
+def test_receiver_added_after_connect_inherits_shared_stream() -> None:
+    bus = AblSerialBus("/dev/ttyUSB0", 38400)
+    reader = FakeReader()
+    writer = FakeWriter()
+    bus._reader = reader
+    bus._writer = writer
+
+    receiver = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=3)
+    bus.add_receiver("late", receiver)
+
+    assert receiver._reader is reader
+    assert receiver._writer is writer
+    assert receiver.status == "connected"
+    assert receiver._io_lock is bus._io_lock
