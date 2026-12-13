@@ -16,7 +16,7 @@ Register 0x002E is exposed as the ABL wallbox status. Its low byte is mapped to 
 
 The first value returned by the 0x000F read is decoded as the hardware maximum current using the ABL reference scale (round(raw / 244)). Responses are also checked against the ABL start-register echo in the first register, so a delayed response from another five-register block cannot overwrite the current-limit cache. The Hardware-Maximalstrom sensor is refreshed automatically after each valid response. Missing, zero or implausible values outside 1–32 A are reported as unavailable. The raw register remains available as a diagnostic sensor. The hardware limit is read-only and is never changed by the integration.
 
-Registers 0x0030–0x0035 are currently exposed as raw diagnostic values only. No engineering units or meanings are inferred for these registers until their definitions are verified against the protocol document.
+Registers 0x0030–0x0032 provide the three phase currents in 0.1 A units. The integration uses these precise values to calculate the `Gesamt-Ladeleistung` sensor, assuming 230 V per phase: (L1 + L2 + L3) × 230 V. The result is displayed in kW and is an estimate, not a directly measured power value. The documented 0x03E8 sentinel (meter unavailable or state A), missing registers and values above 80.0 A make the calculated sensor unavailable; the integration never substitutes missing phases with zero. The lower-resolution registers 0x0033–0x0035 remain available for the existing per-phase current sensors and raw diagnostics.
 
 ### RS485 diagnostics
 
