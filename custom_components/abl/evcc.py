@@ -78,6 +78,8 @@ class AblEvccController:
 
     def _receiver_updated(self) -> None:
         """Reapply enabled EVCC intent after serial reconnect."""
+        if self.receiver.status != "connected":
+            self.applied_connection = False
         if (
             self.enabled
             and self.receiver.status == "connected"
@@ -86,6 +88,16 @@ class AblEvccController:
             and self.restore_task is None
         ):
             self.restore_task = self.hass.async_create_task(self._restore())
+
+    async def async_stop(self) -> None:
+        """Cancel a pending reconnect restoration during unload."""
+        if self.restore_task is not None:
+            self.restore_task.cancel()
+            try:
+                await self.restore_task
+            except asyncio.CancelledError:
+                pass
+            self.restore_task = None
 
     async def _restore(self) -> None:
         try:
