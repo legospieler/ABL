@@ -255,7 +255,7 @@ class AblSerialReceiver:
     async def _read_register_block(
         self, reader: Any, writer: Any, start_address: int, count: int
     ) -> None:
-        """Send one request and parse every received byte without a destructive pre-read."""
+        """Send one request and parse received bytes without a destructive pre-read."""
         request = build_read_holding_registers_request(
             start_address, count, self.device_address
         )

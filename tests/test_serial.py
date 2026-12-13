@@ -94,6 +94,14 @@ def test_parser_handles_fragmented_and_concatenated_frames() -> None:
     assert parser.invalid_frames == 0
 
 
+def test_parser_rejects_bad_lrc_and_recovers() -> None:
+    parser = ModbusAsciiParser()
+    valid = make_response(1, [0x1234])
+    invalid = valid[:-4] + b"00\r\n"
+    assert parser.feed(invalid + valid) == [valid]
+    assert parser.invalid_frames == 1
+
+
 def test_parser_counts_noise_instead_of_silently_discarding_it() -> None:
     parser = ModbusAsciiParser()
     frame = make_response(1, [0x1234])
@@ -103,22 +111,24 @@ def test_parser_counts_noise_instead_of_silently_discarding_it() -> None:
 
 
 @pytest.mark.asyncio
-async def test_receiver_does_not_discard_bytes_before_request() -> None:
-    """The first bytes read after TX must reach the parser, not a 50-ms flush."""
+async def test_receiver_ignores_echo_and_accepts_response() -> None:
+    """A local TX echo is ignored while the following slave reply is decoded."""
     values = [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640]
-    response = make_response(1, values)
+    request = build_read_holding_registers_request(0x002E, 5)
+    response = request + make_response(1, values)
     reader = FakeReader(response)
     writer = FakeWriter()
     receiver = AblSerialReceiver("/dev/null", 38400)
 
     await receiver._read_register_block(reader, writer, 0x002E, 5)
 
-    assert writer.writes == [build_read_holding_registers_request(0x002E, 5)]
+    assert writer.writes == [request]
     assert receiver.received_bytes == len(response)
     assert receiver.response_bytes == len(response)
     assert receiver.registers[0x002E] == 0x2EC3
     assert receiver.registers[0x002F] == 0x810A
     assert receiver.successful_responses == 1
+    assert receiver.echo_count == 1
     assert receiver.response_timeout_count == 0
 
 
