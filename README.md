@@ -24,6 +24,10 @@ The serial-port-open state is not treated as proof of communication. The diagnos
 
 The previous 50 ms pre-request drain has been removed. It discarded every byte received during the quiet-window check before the Modbus parser could inspect it. All bytes received after a request are now passed to the parser; exact local request echoes are identified and ignored. ABL request frames start with a colon, but ABL response frames start with a greater-than sign (>); both end with CRLF and responses are checked using LRC. See the official [ABL Modbus ASCII interface specification](https://www.ablmobility.de/global/downloads/anleitungen/emh1/Schnittstellenbeschreibung_Modbus-ASCII.pdf).
 
+## EVCC controls
+
+The integration exposes native entities for EVCC to write directly: EVCC-Ladefreigabe (switch) and EVCC-Stromvorgabe (number). EVCC-Enabled is the corresponding read-only feedback entity. The requested current and enable state are stored across Home Assistant restarts. On disable, 0 A is written to the ABL while the requested EVCC current is retained; on enable, the retained current is restored. The EVCC command and feedback do not change the physical wallbox charging-enable state or the actual IEC A/B/C/D status. The existing Ladestromvorgabe entity remains a separate manual ABL control.
+
 ## Safety and scope
 
 The integration also exposes a `Ladestromvorgabe` slider from 0 A to the detected hardware maximum in 1 A steps. It writes one holding register at 0x0014 using Modbus ASCII function 16 and updates its displayed value only after a matching acknowledgement. Normal setpoints are encoded as `int(current × 16.6)`. A setpoint of 0 A uses the ABL-specific raw value `1000` (`0x03E8`); this is only a current setpoint and does not physically disable the wallbox. Reads and writes share a transaction lock so concurrent polling cannot consume a write acknowledgement. The integration does not change the separate physical charging-enable state and does not yet implement EVCC control or phase switching.
