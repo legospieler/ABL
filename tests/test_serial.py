@@ -280,15 +280,9 @@ async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
 
 def test_physical_outlet_commands_use_documented_register_0005() -> None:
     """ABL's physical enable/disable commands are distinct from current writes."""
-    assert build_write_outlet_state_request(True) == (
-        b":01100005000102A1A1A5\\r\\n"
-    )
-    assert build_write_outlet_state_request(False) == (
-        b":01100005000102E0E027\\r\\n"
-    )
-    assert build_write_outlet_state_request(True, 2) == (
-        b":02100005000102A1A1A4\\r\\n"
-    )
+    assert build_write_outlet_state_request(True) == b":01100005000102A1A1A5\\r\\n"
+    assert build_write_outlet_state_request(False) == b":01100005000102E0E027\\r\\n"
+    assert build_write_outlet_state_request(True, 2) == b":02100005000102A1A1A4\\r\\n"
 
 
 def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
