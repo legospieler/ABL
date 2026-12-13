@@ -442,7 +442,7 @@ class AblSerialReceiver:
                     start_address + count - 1,
                 )
                 self._notify()
-                return
+                return False
             if not chunk:
                 raise OSError("Serial stream closed")
 
@@ -500,5 +500,5 @@ class AblSerialReceiver:
                 self.successful_responses += 1
                 self.last_valid_response = datetime.now(UTC).isoformat()
                 self._notify()
-                return
+                return True
             self._notify()
