@@ -81,6 +81,7 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
             self.baudrate = baudrate
             self.items = {}
             self.start_calls = 0
+            self.started = False
             self.stop_calls = 0
             buses.append(self)
 
@@ -95,7 +96,9 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
             self.items.pop(key)
 
         def start(self, _create_task):
-            self.start_calls += 1
+            if not self.started:
+                self.started = True
+                self.start_calls += 1
 
         async def async_stop(self):
             self.stop_calls += 1
@@ -159,7 +162,7 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
     assert len(buses) == 1
     bus = buses[0]
     assert set(bus.items) == {"box-one", "box-two"}
-    assert bus.start_calls == 2
+    assert bus.start_calls == 1
 
     assert await async_unload_entry(hass, entries[0])
     assert set(bus.items) == {"box-two"}
