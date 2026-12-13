@@ -28,6 +28,20 @@ IEC_STATES = {
 RAW_REGISTER_ADDRESSES = (0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035)
 
 
+
+def decode_phase_current(registers: dict[int, int], phase: int) -> int | None:
+    """Decode one phase current from the ABL 0x0033–0x0035 response."""
+    if phase not in (1, 2, 3):
+        raise ValueError("Phase must be 1, 2 or 3")
+    reg34 = registers.get(0x0034)
+    reg35 = registers.get(0x0035)
+    if reg34 is None or reg35 is None:
+        return None
+    values = (reg34 & 0xFF, (reg35 >> 8) & 0xFF, reg35 & 0xFF)
+    value = values[phase - 1]
+    return value if value <= 80 else None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -204,15 +218,7 @@ class AblPhaseCurrentSensor(AblBaseSensor):
 
     @property
     def native_value(self) -> int | None:
-        reg34 = self._receiver.registers.get(0x0034)
-        reg35 = self._receiver.registers.get(0x0035)
-        if reg34 is None or reg35 is None:
-            return None
-        values = (reg34 & 0xFF, (reg35 >> 8) & 0xFF, reg35 & 0xFF)
-        value = values[self._phase - 1]
-        # ABL's reference implementation treats values above 80 A as
-        # invalid sensor data rather than exposing them as a current.
-        return value if value <= 80 else None
+        return decode_phase_current(self._receiver.registers, self._phase)
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
