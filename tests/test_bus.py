@@ -68,6 +68,7 @@ async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
                 count,
                 _receiver.device_address,
             )
+            return True
 
         receiver._read_register_block = wrapped
 
