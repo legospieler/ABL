@@ -242,3 +242,34 @@ async def test_receiver_rejects_setpoint_above_maximum_without_writing() -> None
     with pytest.raises(ValueError, match="exceeds hardware maximum"):
         await receiver.async_write_current(17)
     assert writer.writes == []
+
+@pytest.mark.asyncio
+async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
+    """Use the same async serial transport settings as Matfroh's integration."""
+    called = asyncio.Event()
+    connection_args: dict[str, object] = {}
+
+    async def fake_connection_factory(**kwargs):
+        connection_args.update(kwargs)
+        called.set()
+        await asyncio.Future()
+
+    receiver = AblSerialReceiver(
+        "/dev/ttyUSB0", 38400, connection_factory=fake_connection_factory
+    )
+    task = asyncio.create_task(receiver.async_run())
+    try:
+        await asyncio.wait_for(called.wait(), timeout=1)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert connection_args == {
+        "url": "/dev/ttyUSB0",
+        "baudrate": 38400,
+        "bytesize": 8,
+        "parity": "E",
+        "stopbits": 1,
+        "timeout": 1,
+    }
