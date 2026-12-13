@@ -327,7 +327,9 @@ class AblSerialReceiver:
     ) -> None:
         """Serialize a register read against all other serial transactions."""
         async with self._io_lock:
-            await self._read_register_block_unlocked(reader, writer, start_address, count)
+            await self._read_register_block_unlocked(
+                reader, writer, start_address, count
+            )
 
     async def async_write_current(self, current: int) -> bool:
         """Write and confirm a current setpoint without disabling the wallbox."""
@@ -364,7 +366,9 @@ class AblSerialReceiver:
                     self._notify()
                     return False
                 if not chunk:
-                    raise OSError("Serial stream closed while confirming current setpoint")
+                    raise OSError(
+                        "Serial stream closed while confirming current setpoint"
+                    )
                 self.received_bytes += len(chunk)
                 self.response_bytes += len(chunk)
                 self.last_rx_chunk_hex = chunk.hex(" ").upper()
