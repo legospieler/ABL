@@ -2,7 +2,11 @@
 
 import pytest
 
-from abl.current import decode_hardware_max_current, decode_phase_current
+from abl.current import (
+    decode_hardware_max_current,
+    decode_phase_current,
+    decode_total_charging_power_kw,
+)
 
 
 @pytest.mark.parametrize(
@@ -44,3 +48,32 @@ def test_hardware_max_current_rejects_missing_zero_and_implausible_values(
     registers: dict[int, int],
 ) -> None:
     assert decode_hardware_max_current(registers) is None
+
+
+@pytest.mark.parametrize(
+    ("registers", "expected"),
+    [
+        ({0x0030: 160, 0x0031: 160, 0x0032: 160}, 11.04),
+        ({0x0030: 80, 0x0031: 0, 0x0032: 0}, 1.84),
+        ({0x0030: 0, 0x0031: 0, 0x0032: 0}, 0.0),
+    ],
+)
+def test_decode_total_charging_power_kw(registers: dict[int, int], expected: float) -> None:
+    """Total power uses the three 0.1 A phase-current values at 230 V."""
+    assert decode_total_charging_power_kw(registers) == expected
+
+
+@pytest.mark.parametrize(
+    "registers",
+    [
+        {},
+        {0x0030: 160, 0x0031: 160},
+        {0x0030: 160, 0x0031: 0x03E8, 0x0032: 160},
+        {0x0030: 160, 0x0031: 801, 0x0032: 160},
+    ],
+)
+def test_total_charging_power_is_unavailable_for_missing_or_invalid_phase_data(
+    registers: dict[int, int],
+) -> None:
+    """Never report a misleading partial sum when a phase is unavailable."""
+    assert decode_total_charging_power_kw(registers) is None
