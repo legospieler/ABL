@@ -57,17 +57,26 @@ class ModbusAsciiParser:
             payload = raw_frame[1:-2]
             if not payload or len(payload) % 2:
                 self.invalid_frames += 1
-                _LOGGER.warning("Invalid Modbus ASCII frame length: %s", raw_frame.hex(" ").upper())
+                _LOGGER.warning(
+                    "Invalid Modbus ASCII frame length: %s",
+                    raw_frame.hex(" ").upper(),
+                )
                 continue
             try:
                 decoded = bytes.fromhex(payload.decode("ascii"))
             except (UnicodeDecodeError, ValueError):
                 self.invalid_frames += 1
-                _LOGGER.warning("Non-hexadecimal Modbus ASCII frame: %s", raw_frame.hex(" ").upper())
+                _LOGGER.warning(
+                    "Non-hexadecimal Modbus ASCII frame: %s",
+                    raw_frame.hex(" ").upper(),
+                )
                 continue
             if sum(decoded) & 0xFF:
                 self.invalid_frames += 1
-                _LOGGER.warning("Modbus ASCII LRC mismatch: %s", raw_frame.hex(" ").upper())
+                _LOGGER.warning(
+                    "Modbus ASCII LRC mismatch: %s",
+                    raw_frame.hex(" ").upper(),
+                )
                 continue
             frames.append(raw_frame)
 
