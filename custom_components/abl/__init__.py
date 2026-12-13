@@ -2,33 +2,51 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import Event, HomeAssistant
+    from homeassistant.core import HomeAssistant
 
     from .serial import AblSerialReceiver
 
 
-def _schedule_receiver_start(
-    hass: HomeAssistant, receiver: AblSerialReceiver
-) -> Callable[[], None] | None:
-    """Start RS485 only after HA has completed startup.
+STARTUP_POLL_INTERVAL = 1.0
 
-    Config-entry reloads happen while HA is already running, in which case the
-    receiver is started immediately. During initial startup, a one-shot event
-    listener defers opening the serial port until all integrations have loaded.
+
+def _schedule_receiver_start(
+    hass: HomeAssistant,
+    receiver: AblSerialReceiver,
+    *,
+    poll_interval: float = STARTUP_POLL_INTERVAL,
+) -> Callable[[], None]:
+    """Poll HA startup without blocking setup, then start RS485 exactly once.
+
+    The watcher is used instead of relying solely on the one-shot startup event:
+    it also covers cases where setup yields while HA is transitioning to RUNNING.
+    It exits immediately after starting the receiver and is cancelled on unload.
     """
     if hass.is_running:
         receiver.start(hass.async_create_task)
-        return None
+        return lambda: None
 
-    def _start_receiver(_event: Event) -> None:
-        receiver.start(hass.async_create_task)
+    async def _wait_for_homeassistant() -> None:
+        try:
+            while not hass.is_running:
+                await asyncio.sleep(poll_interval)
+            receiver.start(hass.async_create_task)
+        except asyncio.CancelledError:
+            raise
 
-    return hass.bus.async_listen_once("homeassistant_started", _start_receiver)
+    task = hass.async_create_task(_wait_for_homeassistant())
+
+    def _cancel_watcher() -> None:
+        if not task.done():
+            task.cancel()
+
+    return _cancel_watcher
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -44,20 +62,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime_data: dict[str, Any] = {
         "receiver": receiver,
         "evcc": controller,
-        "start_unsub": None,
+        "cancel_start_watch": None,
     }
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime_data
     try:
-        # This must be the first operation that can yield to the event loop.
-        # In particular, Store.async_load() below may yield long enough for
-        # homeassistant_started to fire during HA startup. Registering after it
-        # would miss the one-shot event and leave RS485 idle until a manual reload.
-        runtime_data["start_unsub"] = _schedule_receiver_start(hass, receiver)
+        # The watcher is scheduled before any operation that can yield. It never
+        # waits for HA startup or for the serial device, so setup remains non-blocking.
+        runtime_data["cancel_start_watch"] = _schedule_receiver_start(hass, receiver)
         await controller.async_load()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
-        if runtime_data["start_unsub"] is not None:
-            runtime_data["start_unsub"]()
+        if runtime_data["cancel_start_watch"] is not None:
+            runtime_data["cancel_start_watch"]()
         await controller.async_stop()
         await receiver.async_stop()
         hass.data[DOMAIN].pop(entry.entry_id, None)
@@ -74,8 +90,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     runtime_data = hass.data[DOMAIN].pop(entry.entry_id)
-    if runtime_data["start_unsub"] is not None:
-        runtime_data["start_unsub"]()
+    if runtime_data["cancel_start_watch"] is not None:
+        runtime_data["cancel_start_watch"]()
     await runtime_data["evcc"].async_stop()
     await runtime_data["receiver"].async_stop()
     if not hass.data[DOMAIN]:
