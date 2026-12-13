@@ -134,3 +134,51 @@ def test_receiver_added_after_connect_inherits_shared_stream() -> None:
     assert receiver._writer is writer
     assert receiver.status == "connected"
     assert receiver._io_lock is bus._io_lock
+
+
+@pytest.mark.asyncio
+async def test_unresponsive_wallbox_does_not_skip_other_addresses() -> None:
+    """A missing response ends that slave's cycle but polling continues."""
+    polled: list[int] = []
+    writer = FakeWriter()
+
+    async def connection_factory(**_kwargs):
+        return FakeReader(), writer
+
+    bus = AblSerialBus(
+        "/dev/ttyUSB0",
+        38400,
+        connection_factory=connection_factory,
+        reconnect_delay=0.01,
+        poll_interval=0.01,
+    )
+    offline = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)
+    online = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=2)
+    bus.add_receiver("offline", offline)
+    bus.add_receiver("online", online)
+
+    async def no_response(_reader, _writer, _start, _count):
+        polled.append(1)
+        return False
+
+    async def successful_response(_reader, _writer, _start, _count):
+        polled.append(2)
+        return True
+
+    offline._read_register_block = no_response
+    online._read_register_block = successful_response
+
+    task = asyncio.create_task(bus.async_run())
+    try:
+        for _ in range(100):
+            if 2 in polled:
+                break
+            await asyncio.sleep(0.001)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert polled[:2] == [1, 2]
+    assert offline.status == "error"
+    assert online.status == "connected"
