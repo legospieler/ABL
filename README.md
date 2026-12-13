@@ -1,44 +1,27 @@
-# ABL eMH1 – Home Assistant Integration
+# ABL eMH1
 
-Eigenständige Home-Assistant-Integration für die ABL eMH1 Wallbox.
+Home Assistant custom integration foundation for the ABL eMH1 wallbox.
 
-## Entwicklungsstand
+## Communication
 
-**0.1.0-dev3 – Read-only Modbus-ASCII-Parser**
+The integration uses Modbus ASCII over RS485. The documented default serial settings are 38400 baud, 8 data bits, even parity and 1 stop bit (8E1), with Modbus device address 1.
 
-Die Integration öffnet eine serielle Verbindung, verarbeitet den Bytestrom unabhängig von den Lesegrenzen und erkennt vollständige Modbus-ASCII-Telegramme.
+Only Modbus function 03 (Read Holding Registers) is used. The integration polls:
 
-- Einrichtung über die Home-Assistant-Konfigurationsoberfläche
-- Auswahl des seriellen Gerätepfads und der Baudrate
-- Read-only RS485-Empfang über Home Assistants serialx-Laufzeit
-- automatische Wiederverbindung nach Verbindungsfehlern
-- Erkennung von ':'-Start, CRLF-Ende, ASCII-Hex-Nutzdaten und Modbus-LRC
-- Prüfung der LRC-Prüfsumme und Verwerfen fehlerhafter Telegramme
-- Diagnose-Entität mit Verbindungsstatus, Byte-/Telegrammzähler, ungültigen Telegrammen und letztem gültigen Hex-Telegramm
+- 0x002E–0x0032 (5 registers)
+- 0x0033–0x0035 (3 registers)
 
-### Protokollrahmen
+Register 0x002E is exposed as the ABL wallbox status. Its low byte is mapped to the IEC A/B/C/D state using the documented ABL status codes. Register 0x002F exposes CP detection (bit 15), reduced duty-cycle (bit 14), EN2 (bit 13), EN1 (bit 12) and duty-cycle (bits 11–0, 0.1 % per unit).
 
-Die Telegrammabgrenzung folgt dem standardisierten Modbus-ASCII-Rahmen: Doppelpunkt als Startzeichen, ASCII-Hexadezimalzeichen für Adresse/PDU/LRC und CRLF als Abschluss. Die LRC-Prüfung erfolgt über die dekodierten Bytes; die Summe einschließlich LRC muss modulo 256 null ergeben. Der Parser verarbeitet fragmentierte und zusammengefasste serielle Lesevorgänge ohne zeitbasierte Abgrenzung.
+Registers 0x0030–0x0035 are currently exposed as raw diagnostic values only. No engineering units or meanings are inferred for these registers until their definitions are verified against the protocol document.
 
-Es werden weiterhin keine Bytes an die Wallbox gesendet. Registerinhalte, ABL-spezifische Funktions-/Adressbelegung und Schreibbefehle werden noch nicht dekodiert oder verwendet. Die konkreten ABL-Geräteparameter (insbesondere Baudrate und Parität) müssen vor dem Hardwareeinsatz mit der Herstellerunterlage abgeglichen werden.
+A 50 ms quiet window is used only to discard stale serial input before a new request. It is not used to determine telegram boundaries; Modbus ASCII framing and LRC validation do that.
 
-Für die serielle Kommunikation wird Home Assistants serialx verwendet. Dafür ist Home Assistant 2026.5 oder neuer erforderlich.
+## Safety and scope
 
-## Geplante Entwicklung
+The integration currently sends read requests only. It does not write wallbox settings, change the physical charging enable, or implement EVCC control or phase switching. Those features require separately verified protocol definitions and hardware tests.
 
-1. ABL-spezifische Telegramminhalte anhand belastbarer Dokumentation und Busmitschnitten dekodieren
-2. IEC-Zustandsrückmeldung A/B/C/D aus der Wallbox
-3. Verifizierte Ladestromregelung und getrennte physische Wallbox-Ladefreigabe
-4. EVCC-Freigabe mit sicherer Soft-Disable-Logik
-5. optionale, rückmeldeüberwachte 1-/3-Phasenumschaltung
-
-## Installation
-
-Während der Entwicklung kann der Ordner custom_components/abl nach config/custom_components/abl kopiert werden. Home Assistant anschließend neu starten und **Einstellungen → Geräte & Dienste → Integration hinzufügen → ABL eMH1** auswählen.
-
-## Debug-Protokollierung
-
-Zum Aktivieren der Rohdaten-Protokollierung in Home Assistant:
+Enable debug logging with:
 
 ```yaml
 logger:
@@ -46,9 +29,3 @@ logger:
   logs:
     custom_components.abl: debug
 ```
-
-Die Hex-Telegramme erscheinen im Home-Assistant-Protokoll. Mitschnitte vor dem Teilen auf möglicherweise enthaltene Geräte- oder Nutzdaten prüfen.
-
-## Lizenz
-
-Dieses Projekt steht unter GNU Affero General Public License v3 oder später. Siehe LICENSE.
