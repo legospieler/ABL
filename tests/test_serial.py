@@ -1,8 +1,11 @@
 """Tests for ABL Modbus ASCII requests, responses and register decoding."""
 
+import asyncio
+
 import pytest
 
 from abl.serial import (
+    AblSerialReceiver,
     ModbusAsciiParser,
     build_read_holding_registers_request,
     decode_read_holding_registers_response,
@@ -15,6 +18,39 @@ def make_response(address: int, values: list[int]) -> bytes:
     pdu = bytes((address, 0x03, len(data))) + data
     lrc = (-sum(pdu)) & 0xFF
     return b":" + (pdu + bytes((lrc,))).hex().upper().encode() + b"\r\n"
+
+
+class FakeReader:
+    """Return one prepared response."""
+
+    def __init__(self, response: bytes) -> None:
+        self.response = response
+
+    async def read(self, _size: int) -> bytes:
+        response, self.response = self.response, b""
+        if response:
+            return response
+        await asyncio.sleep(10)
+        return b""
+
+
+class FakeWriter:
+    """Capture writes without a physical serial port."""
+
+    def __init__(self) -> None:
+        self.writes: list[bytes] = []
+
+    def write(self, data: bytes) -> None:
+        self.writes.append(data)
+
+    async def drain(self) -> None:
+        return
+
+    def close(self) -> None:
+        return
+
+    async def wait_closed(self) -> None:
+        return
 
 
 def test_read_requests_use_documented_register_blocks() -> None:
@@ -56,6 +92,34 @@ def test_parser_handles_fragmented_and_concatenated_frames() -> None:
     assert parser.feed(frame[:7]) == []
     assert parser.feed(frame[7:] + frame) == [frame, frame]
     assert parser.invalid_frames == 0
+
+
+def test_parser_counts_noise_instead_of_silently_discarding_it() -> None:
+    parser = ModbusAsciiParser()
+    frame = make_response(1, [0x1234])
+    assert parser.feed(b"\x00\xffgarbage" + frame) == [frame]
+    assert parser.noise_bytes == len(b"\x00\xffgarbage")
+    assert parser.last_noise_hex is not None
+
+
+@pytest.mark.asyncio
+async def test_receiver_does_not_discard_bytes_before_request() -> None:
+    """The first bytes read after TX must reach the parser, not a 50-ms flush."""
+    values = [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640]
+    response = make_response(1, values)
+    reader = FakeReader(response)
+    writer = FakeWriter()
+    receiver = AblSerialReceiver("/dev/null", 38400)
+
+    await receiver._read_register_block(reader, writer, 0x002E, 5)
+
+    assert writer.writes == [build_read_holding_registers_request(0x002E, 5)]
+    assert receiver.received_bytes == len(response)
+    assert receiver.response_bytes == len(response)
+    assert receiver.registers[0x002E] == 0x2EC3
+    assert receiver.registers[0x002F] == 0x810A
+    assert receiver.successful_responses == 1
+    assert receiver.response_timeout_count == 0
 
 
 def test_status_register_example_values() -> None:

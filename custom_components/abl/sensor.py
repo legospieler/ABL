@@ -11,7 +11,7 @@ from .serial import AblSerialReceiver
 
 STATUS_LABELS = {
     "connecting": "Verbindung wird aufgebaut",
-    "connected": "Verbunden",
+    "connected": "Serieller Port geöffnet",
     "disconnected": "Getrennt",
     "error": "Verbindungsfehler",
 }
@@ -83,16 +83,29 @@ class AblConnectionSensor(AblBaseSensor):
 
     @property
     def native_value(self) -> str:
+        if self._receiver.status == "connected":
+            if self._receiver.successful_responses:
+                return "Verbunden – Datenempfang"
+            return "Port geöffnet – keine Antwort"
         return STATUS_LABELS[self._receiver.status]
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         return {
             "Empfangene_Bytes": self._receiver.received_bytes,
+            "Antwort_Bytes": self._receiver.response_bytes,
             "Erkannte_Telegramme": self._receiver.frame_count,
             "Ungueltige_Telegramme": self._receiver.invalid_frame_count,
+            "Nicht_ASCII_Bytes": self._receiver.noise_byte_count,
+            "Adapter_Echos": self._receiver.echo_count,
+            "Antwort_Timeouts": self._receiver.response_timeout_count,
             "Letzter_Empfang": self._receiver.last_received,
+            "Letzte_RX_Bytes_hex": self._receiver.last_rx_chunk_hex,
             "Letztes_Telegramm_hex": self._receiver.last_frame_hex,
+            "Letztes_TX_Telegramm_hex": self._receiver.last_tx_frame_hex,
+            "Letzter_Nicht_ASCII_Block_hex": self._receiver.last_noise_hex,
+            "Letzte_gueltige_Antwort": self._receiver.last_valid_response,
+            "Erfolgreiche_Antworten": self._receiver.successful_responses,
             "Letzter_Fehler": self._receiver.last_error,
             "Letzter_Abfragezyklus": self._receiver.last_poll,
         }

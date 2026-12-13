@@ -16,7 +16,6 @@ DEFAULT_DEVICE_ADDRESS = 1
 DEFAULT_POLL_INTERVAL = 1.0
 REGISTER_BLOCKS = ((0x002E, 5), (0x0033, 3))
 RESPONSE_TIMEOUT = 1.0
-STALE_INPUT_TIMEOUT = 0.05
 FRAME_START = ord(":")
 FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
@@ -28,6 +27,8 @@ class ModbusAsciiParser:
     def __init__(self) -> None:
         self._buffer = bytearray()
         self.invalid_frames = 0
+        self.noise_bytes = 0
+        self.last_noise_hex: str | None = None
 
     def feed(self, data: bytes) -> list[bytes]:
         """Add arbitrary serial chunks and return complete valid frames."""
@@ -36,15 +37,21 @@ class ModbusAsciiParser:
         while True:
             start = self._buffer.find(bytes((FRAME_START,)))
             if start < 0:
-                self._buffer.clear()
+                if self._buffer:
+                    self.noise_bytes += len(self._buffer)
+                    self.last_noise_hex = bytes(self._buffer[-64:]).hex(" ").upper()
+                    self._buffer.clear()
                 break
             if start:
+                noise = bytes(self._buffer[:start])
+                self.noise_bytes += len(noise)
+                self.last_noise_hex = noise[-64:].hex(" ").upper()
                 del self._buffer[:start]
             end = self._buffer.find(FRAME_END, 1)
             if end < 0:
                 if len(self._buffer) > MAX_FRAME_LENGTH:
-                    del self._buffer[0]
                     self.invalid_frames += 1
+                    del self._buffer[0]
                     continue
                 break
             raw = bytes(self._buffer[: end + len(FRAME_END)])
@@ -112,6 +119,8 @@ def decode_read_holding_registers_response(
     if address != expected_address:
         raise ValueError(f"Unexpected Modbus device address: {address}")
     if function == 0x83:
+        if len(payload) < 4:
+            raise ValueError("Truncated Modbus exception response")
         raise ValueError(f"Modbus exception response: code 0x{payload[2]:02X}")
     if function != 0x03:
         raise ValueError(f"Unexpected Modbus function: 0x{function:02X}")
@@ -154,10 +163,19 @@ class AblSerialReceiver:
         self.status = "disconnected"
         self.last_error: str | None = None
         self.received_bytes = 0
+        self.response_bytes = 0
         self.frame_count = 0
         self.invalid_frame_count = 0
+        self.noise_byte_count = 0
+        self.echo_count = 0
+        self.response_timeout_count = 0
         self.last_frame_hex: str | None = None
+        self.last_rx_chunk_hex: str | None = None
+        self.last_tx_frame_hex: str | None = None
+        self.last_noise_hex: str | None = None
         self.last_received: str | None = None
+        self.last_valid_response: str | None = None
+        self.successful_responses = 0
         self.registers: dict[int, int] = {}
         self.last_poll: str | None = None
 
@@ -237,22 +255,11 @@ class AblSerialReceiver:
     async def _read_register_block(
         self, reader: Any, writer: Any, start_address: int, count: int
     ) -> None:
-        """Drain stale input for the legacy 50-ms quiet window, then poll a block."""
-        while True:
-            try:
-                stale = await asyncio.wait_for(
-                    reader.read(READ_SIZE), timeout=STALE_INPUT_TIMEOUT
-                )
-            except TimeoutError:
-                break
-            if not stale:
-                raise OSError("Serial stream closed")
-            self.received_bytes += len(stale)
-            _LOGGER.debug("Discarded stale ABL input before request: %s", stale.hex())
-
+        """Send one request and parse every received byte without a destructive pre-read."""
         request = build_read_holding_registers_request(
             start_address, count, self.device_address
         )
+        self.last_tx_frame_hex = request.hex(" ").upper()
         writer.write(request)
         await writer.drain()
         _LOGGER.debug(
@@ -266,32 +273,53 @@ class AblSerialReceiver:
         while True:
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
+                self.response_timeout_count += 1
                 _LOGGER.warning(
-                    "Timeout reading ABL registers 0x%04X–0x%04X",
+                    "Timeout waiting for ABL response for registers 0x%04X–0x%04X",
                     start_address,
                     start_address + count - 1,
                 )
+                self._notify()
                 return
             try:
                 chunk = await asyncio.wait_for(reader.read(READ_SIZE), remaining)
             except TimeoutError:
+                self.response_timeout_count += 1
                 _LOGGER.warning(
-                    "Timeout reading ABL registers 0x%04X–0x%04X",
+                    "Timeout waiting for ABL response for registers 0x%04X–0x%04X",
                     start_address,
                     start_address + count - 1,
                 )
+                self._notify()
                 return
             if not chunk:
                 raise OSError("Serial stream closed")
+
             self.received_bytes += len(chunk)
+            self.response_bytes += len(chunk)
+            self.last_rx_chunk_hex = chunk.hex(" ").upper()
+            _LOGGER.debug(
+                "ABL eMH1 RS485 RX chunk (%d bytes): %s",
+                len(chunk),
+                self.last_rx_chunk_hex,
+            )
             frames = self._parser.feed(chunk)
             self.invalid_frame_count = self._parser.invalid_frames
+            self.noise_byte_count = self._parser.noise_bytes
+            self.last_noise_hex = self._parser.last_noise_hex
+
             for frame in frames:
                 self.frame_count += 1
                 self.last_frame_hex = frame.hex(" ").upper()
                 self.last_received = datetime.now(UTC).isoformat()
+                if frame == request:
+                    self.echo_count += 1
+                    _LOGGER.debug(
+                        "Ignoring local RS485 adapter echo: %s", self.last_frame_hex
+                    )
+                    continue
                 _LOGGER.debug(
-                    "ABL eMH1 RS485 RX frame %d: %s",
+                    "ABL eMH1 RS485 RX Modbus ASCII frame %d: %s",
                     self.frame_count,
                     self.last_frame_hex,
                 )
@@ -306,5 +334,8 @@ class AblSerialReceiver:
                     continue
                 for offset, value in enumerate(values):
                     self.registers[start_address + offset] = value
+                self.successful_responses += 1
+                self.last_valid_response = datetime.now(UTC).isoformat()
                 self._notify()
                 return
+            self._notify()
