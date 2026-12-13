@@ -74,7 +74,7 @@ async def test_receive_updates_counters_and_logs_hex(
     reader = QueueReader()
     receiver = AblSerialReceiver("/dev/ttyTEST", 9600, idle_gap=0.02)
     task = asyncio.create_task(receiver._receive(reader))
-    with caplog.at_level(logging.DEBUG, logger="custom_components.abl.serial"):
+    with caplog.at_level(logging.DEBUG, logger="abl.serial"):
         await reader.queue.put(b"\x01\x02\xfe")
         await asyncio.sleep(0.04)
         await reader.queue.put(b"")
