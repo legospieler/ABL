@@ -122,15 +122,9 @@ async def test_empty_stream_returns_without_creating_a_block() -> None:
     """An empty stream ends cleanly."""
     reader = QueueReader()
     await reader.queue.put(b"")
-    assert [
-        block
-        async for block in iter_idle_delimited_blocks(reader, idle_gap=0.01)
-    ] == []
+    assert [block async for block in iter_idle_delimited_blocks(reader, idle_gap=0.01)] == []
 
 
 async def collect_blocks(reader: QueueReader, *, idle_gap: float) -> list[bytes]:
     """Collect all blocks from a test reader."""
-    return [
-        block
-        async for block in iter_idle_delimited_blocks(reader, idle_gap=idle_gap)
-    ]
+    return [block async for block in iter_idle_delimited_blocks(reader, idle_gap=idle_gap)]
