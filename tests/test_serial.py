@@ -8,7 +8,7 @@ import pytest
 from abl.serial import AblSerialReceiver, ModbusAsciiParser
 
 # :010300000001FB\r\n: address=01, function=03, data=0001, LRC=FB.
-VALID_FRAME = b":010300000001FB\\r\\n"
+VALID_FRAME = b":010300000001FB\r\n"
 
 
 class QueueReader:
@@ -53,7 +53,7 @@ def test_parser_rejects_bad_lrc_and_recovers_for_next_frame(
 ) -> None:
     """An invalid frame is discarded without losing the following frame."""
     parser = ModbusAsciiParser()
-    bad = b":010300000001FA\\r\\n"
+    bad = b":010300000001FA\r\n"
     with caplog.at_level(logging.WARNING, logger="abl.serial"):
         assert parser.feed(bad + VALID_FRAME) == [VALID_FRAME]
     assert parser.invalid_frames == 1
