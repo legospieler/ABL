@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from custom_components.abl.serial import (
+from abl.serial import (
     AblSerialReceiver,
     iter_idle_delimited_blocks,
 )
