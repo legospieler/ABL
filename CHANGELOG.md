@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-dev8
+
+- Add native EVCC enable switch, retained current setpoint and enabled feedback.
+- Persist EVCC state across Home Assistant restarts.
+- Write 0 A to the ABL on EVCC disable without overwriting the retained requested current.
+- Restore the requested current on EVCC enable and after serial reconnect.
+- Keep EVCC command state separate from physical wallbox enable and IEC status.
+
+
 ## 0.1.0-dev7
 
 - Add a slider to set charging current from 0 A to the detected hardware maximum in 1 A steps.
