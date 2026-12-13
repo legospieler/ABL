@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-dev9
+
+- Add the calculated Gesamt-Ladeleistung sensor in kW using the precise 0.1 A phase-current registers 0x0030–0x0032.
+- Mark the estimate unavailable if any phase is missing, reports the ABL 0x03E8 sentinel, or exceeds the documented 80.0 A range.
+- Document the nominal 230 V-per-phase assumption; no direct power measurement is claimed.
+
+
 ## 0.1.0-dev8
 
 - Add native EVCC enable switch, retained current setpoint and enabled feedback.
