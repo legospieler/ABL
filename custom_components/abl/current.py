@@ -14,7 +14,6 @@ def decode_phase_current(registers: dict[int, int], phase: int) -> int | None:
     return value if value <= 80 else None
 
 
-
 def decode_hardware_max_current(registers: dict[int, int]) -> int | None:
     """Decode ABL register 0x000F into the hardware limit in amperes.
 
