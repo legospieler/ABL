@@ -137,6 +137,7 @@ class AblSerialBus:
                                     receiver.device_address,
                                     err,
                                 )
+                                cycle_ok = False
                                 receiver._set_status("error", str(err))
                                 break
                         receiver.last_poll = datetime.now(UTC).isoformat()
