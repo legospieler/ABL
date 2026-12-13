@@ -14,13 +14,13 @@ def make_response(address: int, values: list[int]) -> bytes:
     data = b"".join(value.to_bytes(2, "big") for value in values)
     pdu = bytes((address, 0x03, len(data))) + data
     lrc = (-sum(pdu)) & 0xFF
-    return b":" + (pdu + bytes((lrc,))).hex().upper().encode() + b"\\r\\n"
+    return b":" + (pdu + bytes((lrc,))).hex().upper().encode() + b"\r\n"
 
 
 def test_read_requests_use_documented_register_blocks() -> None:
     """Requests address the exact two documented register ranges."""
-    assert build_read_holding_registers_request(0x002E, 5) == b":0103002E0005C9\\r\\n"
-    assert build_read_holding_registers_request(0x0033, 3) == b":010300330003C6\\r\\n"
+    assert build_read_holding_registers_request(0x002E, 5) == b":0103002E0005C9\r\n"
+    assert build_read_holding_registers_request(0x0033, 3) == b":010300330003C6\r\n"
 
 
 def test_request_rejects_invalid_ranges() -> None:
@@ -43,7 +43,7 @@ def test_decode_rejects_wrong_count_and_lrc() -> None:
         decode_read_holding_registers_response(
             frame, expected_address=1, expected_count=5
         )
-    bad = frame[:-4] + b"00\\r\\n"
+    bad = frame[:-4] + b"00\r\n"
     with pytest.raises(ValueError):
         decode_read_holding_registers_response(
             bad, expected_address=1, expected_count=1
