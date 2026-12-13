@@ -62,7 +62,7 @@ class AblOutletPowerSwitch(SwitchEntity):
     """Expose the physical ABL outlet enable state, separate from EVCC intent."""
 
     _attr_has_entity_name = True
-    _attr_name = "Ein-/Ausschalten"
+    _attr_translation_key = "outlet_power"
     _attr_icon = "mdi:power"
 
     def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver) -> None:
