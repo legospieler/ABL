@@ -23,10 +23,25 @@
   },
   "entity": {
     "number": {
-      "charging_current": {"name": "Charging current setpoint"},
-      "evcc_current": {"name": "EVCC current setpoint"}
+      "charging_current": {
+        "name": "Charging current setpoint"
+      },
+      "evcc_current": {
+        "name": "EVCC current setpoint"
+      }
     },
-    "switch": {"evcc_enable": {"name": "EVCC charging enable"}},
-    "binary_sensor": {"evcc_enabled": {"name": "EVCC enabled"}}
+    "switch": {
+      "evcc_enable": {
+        "name": "EVCC charging enable"
+      },
+      "outlet_power": {
+        "name": "Switch on/off"
+      }
+    },
+    "binary_sensor": {
+      "evcc_enabled": {
+        "name": "EVCC enabled"
+      }
+    }
   }
 }

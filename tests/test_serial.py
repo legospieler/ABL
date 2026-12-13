@@ -9,6 +9,8 @@ from abl.serial import (
     ModbusAsciiParser,
     build_read_holding_registers_request,
     build_write_current_request,
+    build_write_outlet_state_request,
+    decode_outlet_enabled,
     decode_read_holding_registers_response,
     decode_write_multiple_registers_response,
     encode_current_setpoint,
@@ -274,3 +276,67 @@ async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
         "stopbits": 1,
         "timeout": 1,
     }
+
+
+def test_physical_outlet_commands_use_documented_register_0005() -> None:
+    """ABL's physical enable/disable commands are distinct from current writes."""
+    assert build_write_outlet_state_request(True) == b":01100005000102A1A1A5\r\n"
+    assert build_write_outlet_state_request(False) == b":01100005000102E0E027\r\n"
+    assert build_write_outlet_state_request(True, 2) == b":02100005000102A1A1A4\r\n"
+
+
+def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
+    """Only normal enabled states and the explicit E0 state are reported."""
+    assert decode_outlet_enabled({0x002E: 0x2EA1}) is True
+    assert decode_outlet_enabled({0x002E: 0x2EB2}) is True
+    assert decode_outlet_enabled({0x002E: 0x2EC4}) is True
+    assert decode_outlet_enabled({0x002E: 0x2EE0}) is False
+    assert decode_outlet_enabled({0x002E: 0x2EE2}) is None
+    assert decode_outlet_enabled({0x002E: 0x2EF2}) is None
+    assert decode_outlet_enabled({}) is None
+
+
+@pytest.mark.asyncio
+async def test_receiver_physically_enables_outlet_and_waits_for_ack() -> None:
+    """The A1A1 command writes register 0x0005, not the current setpoint."""
+    receiver = AblSerialReceiver("/dev/null", 38400, device_address=2)
+    receiver.registers[0x002E] = 0x2EE0
+    receiver.status = "connected"
+    reader = FakeReader(b">021000050001E8\r\n")
+    writer = FakeWriter()
+    receiver._reader, receiver._writer = reader, writer
+
+    assert await receiver.async_set_outlet_enabled(True) is True
+    assert writer.writes == [build_write_outlet_state_request(True, 2)]
+    # The switch feedback remains tied to the polled status register.
+    assert decode_outlet_enabled(receiver.registers) is False
+
+
+@pytest.mark.asyncio
+async def test_receiver_physically_disables_outlet_with_ack() -> None:
+    """The E0E0 command is independent of the current setpoint register."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.registers[0x002E] = 0x2EC2
+    receiver.status = "connected"
+    reader = FakeReader(b">011000050001E9\r\n")
+    writer = FakeWriter()
+    receiver._reader, receiver._writer = reader, writer
+
+    assert await receiver.async_set_outlet_enabled(False) is True
+    assert writer.writes == [build_write_outlet_state_request(False)]
+
+
+@pytest.mark.asyncio
+async def test_receiver_does_not_enable_from_unsupported_state() -> None:
+    """A1 is only requested from the documented E0 or E2 states."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.registers[0x002E] = 0x2EF2
+    with pytest.raises(ValueError, match="state is E0 or E2"):
+        await receiver.async_set_outlet_enabled(True)
+
+
+@pytest.mark.asyncio
+async def test_receiver_enable_is_idempotent_when_already_enabled() -> None:
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.registers[0x002E] = 0x2EB1
+    assert await receiver.async_set_outlet_enabled(True) is True

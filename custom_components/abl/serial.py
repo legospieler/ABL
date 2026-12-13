@@ -173,6 +173,47 @@ def build_write_current_request(
     return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\r\n"
 
 
+def build_write_outlet_state_request(
+    enabled: bool, device_address: int = DEFAULT_DEVICE_ADDRESS
+) -> bytes:
+    """Build the ABL function-16 command for physical outlet enable/disable."""
+    if not isinstance(enabled, bool):
+        raise ValueError("Outlet enabled state must be a boolean")
+    if not 1 <= device_address <= 247:
+        raise ValueError("Invalid Modbus device address")
+    state_command = 0xA1A1 if enabled else 0xE0E0
+    pdu = bytes(
+        (
+            device_address,
+            0x10,
+            0x00,
+            0x05,
+            0x00,
+            0x01,
+            0x02,
+            state_command >> 8,
+            state_command & 0xFF,
+        )
+    )
+    lrc = (-sum(pdu)) & 0xFF
+    return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\r\n"
+
+
+def decode_outlet_enabled(registers: dict[int, int]) -> bool | None:
+    """Decode the physical outlet state from ABL status register 0x002E."""
+    status = registers.get(0x002E)
+    if status is None:
+        return None
+    state = status & 0xFF
+    if state in (0xA1, 0xB1, 0xB2, 0xC2, 0xC3, 0xC4):
+        return True
+    if state == 0xE0:
+        return False
+    # Setup, production, bus-idle and fault states are neither confirmed
+    # operational nor the explicit outlet-disabled state.
+    return None
+
+
 def decode_write_multiple_registers_response(
     frame: bytes, *, expected_address: int, expected_register: int
 ) -> None:
@@ -399,6 +440,82 @@ class AblSerialReceiver:
                         )
                         continue
                     self.current_setpoint = current
+                    self.last_valid_response = datetime.now(UTC).isoformat()
+                    self._notify()
+                    return True
+
+    async def async_set_outlet_enabled(self, enabled: bool) -> bool:
+        """Physically enable or disable the ABL outlet through register 0x0005."""
+        if not isinstance(enabled, bool):
+            raise ValueError("Outlet enabled state must be a boolean")
+
+        async with self._io_lock:
+            current_state = self.registers.get(0x002E)
+            state_code = current_state & 0xFF if current_state is not None else None
+            if enabled and state_code in (0xA1, 0xB1, 0xB2, 0xC2, 0xC3, 0xC4):
+                return True
+            if enabled and state_code not in (0xE0, 0xE2):
+                raise ValueError(
+                    "Cannot enable the outlet unless its current ABL state is E0 or E2"
+                )
+            if not enabled and state_code == 0xE0:
+                return True
+
+            reader, writer = self._reader, self._writer
+            if self.status != "connected" or reader is None or writer is None:
+                raise OSError("ABL serial connection is not available")
+            request = build_write_outlet_state_request(enabled, self.device_address)
+            self.last_tx_frame_hex = request.hex(" ").upper()
+            writer.write(request)
+            await writer.drain()
+            _LOGGER.info(
+                "Physically %s ABL outlet at Modbus address %s",
+                "enabling" if enabled else "disabling",
+                self.device_address,
+            )
+            deadline = asyncio.get_running_loop().time() + RESPONSE_TIMEOUT
+            while True:
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    self.response_timeout_count += 1
+                    self._notify()
+                    return False
+                try:
+                    chunk = await asyncio.wait_for(reader.read(READ_SIZE), remaining)
+                except TimeoutError:
+                    self.response_timeout_count += 1
+                    self._notify()
+                    return False
+                if not chunk:
+                    raise OSError(
+                        "Serial stream closed while confirming outlet state command"
+                    )
+                self.received_bytes += len(chunk)
+                self.response_bytes += len(chunk)
+                self.last_rx_chunk_hex = chunk.hex(" ").upper()
+                frames = self._parser.feed(chunk)
+                self.invalid_frame_count = self._parser.invalid_frames
+                self.noise_byte_count = self._parser.noise_bytes
+                self.last_noise_hex = self._parser.last_noise_hex
+                for frame in frames:
+                    self.frame_count += 1
+                    self.last_frame_hex = frame.hex(" ").upper()
+                    self.last_received = datetime.now(UTC).isoformat()
+                    if frame == request:
+                        self.echo_count += 1
+                        continue
+                    try:
+                        decode_write_multiple_registers_response(
+                            frame,
+                            expected_address=self.device_address,
+                            expected_register=0x0005,
+                        )
+                    except ValueError:
+                        _LOGGER.debug(
+                            "Ignoring unrelated frame during outlet state write: %s",
+                            self.last_frame_hex,
+                        )
+                        continue
                     self.last_valid_response = datetime.now(UTC).isoformat()
                     self._notify()
                     return True
