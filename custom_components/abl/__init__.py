@@ -1,4 +1,4 @@
-"""The ABL eMH1 integration."""
+"""The ABL eMH1 integration with one shared RS485 bus per serial adapter."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-    from .serial import AblSerialReceiver
+    from .bus import AblSerialBus
 
 
 STARTUP_POLL_INTERVAL = 1.0
@@ -18,16 +18,11 @@ STARTUP_POLL_INTERVAL = 1.0
 
 def _schedule_receiver_start(
     hass: HomeAssistant,
-    receiver: AblSerialReceiver,
+    receiver: AblSerialBus,
     *,
     poll_interval: float = STARTUP_POLL_INTERVAL,
 ) -> Callable[[], None]:
-    """Poll HA startup without blocking setup, then start RS485 exactly once.
-
-    The watcher is used instead of relying solely on the one-shot startup event:
-    it also covers cases where setup yields while HA is transitioning to RUNNING.
-    It exits immediately after starting the receiver and is cancelled on unload.
-    """
+    """Start the shared bus after HA is fully running, without blocking setup."""
     if hass.is_running:
         receiver.start(hass.async_create_task)
         return lambda: None
@@ -50,50 +45,81 @@ def _schedule_receiver_start(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up ABL eMH1 without waiting for the wallbox serial connection."""
-    from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
+    """Set up one wallbox on a shared serial adapter."""
+    from .bus import AblSerialBus
+    from .const import (
+        CONF_BAUDRATE,
+        CONF_DEVICE,
+        CONF_DEVICE_ADDRESS,
+        DOMAIN,
+        PLATFORMS,
+    )
     from .evcc import AblEvccController
     from .serial import AblSerialReceiver
 
+    domain_data = hass.data.setdefault(DOMAIN, {"buses": {}, "entries": {}})
+    device = entry.data[CONF_DEVICE]
+    baudrate = entry.data[CONF_BAUDRATE]
+    bus_key = device
+    bus: AblSerialBus | None = domain_data["buses"].get(bus_key)
+    if bus is not None and bus.baudrate != baudrate:
+        raise ValueError(
+            "All wallboxes on the same RS485 adapter must use the same baud rate"
+        )
+    if bus is None:
+        bus = AblSerialBus(device, baudrate)
+        domain_data["buses"][bus_key] = bus
+
     receiver = AblSerialReceiver(
-        device=entry.data[CONF_DEVICE], baudrate=entry.data[CONF_BAUDRATE]
+        device=device,
+        baudrate=baudrate,
+        device_address=entry.data[CONF_DEVICE_ADDRESS],
     )
+    bus.add_receiver(entry.entry_id, receiver)
     controller = AblEvccController(hass, entry.entry_id, receiver)
     runtime_data: dict[str, Any] = {
         "receiver": receiver,
         "evcc": controller,
+        "bus": bus,
+        "bus_key": bus_key,
         "cancel_start_watch": None,
     }
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime_data
+    domain_data["entries"][entry.entry_id] = runtime_data
     try:
-        # The watcher is scheduled before any operation that can yield. It never
-        # waits for HA startup or for the serial device, so setup remains non-blocking.
-        runtime_data["cancel_start_watch"] = _schedule_receiver_start(hass, receiver)
+        runtime_data["cancel_start_watch"] = _schedule_receiver_start(hass, bus)
         await controller.async_load()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         if runtime_data["cancel_start_watch"] is not None:
             runtime_data["cancel_start_watch"]()
         await controller.async_stop()
-        await receiver.async_stop()
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-        if not hass.data[DOMAIN]:
-            hass.data.pop(DOMAIN)
+        bus.remove_receiver(entry.entry_id)
+        domain_data["entries"].pop(entry.entry_id, None)
+        if not bus.receivers:
+            await bus.async_stop()
+            domain_data["buses"].pop(bus_key, None)
+        if not domain_data["entries"] and not domain_data["buses"]:
+            hass.data.pop(DOMAIN, None)
         raise
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload an ABL eMH1 config entry."""
+    """Unload one wallbox and close the adapter only when its bus becomes empty."""
     from .const import DOMAIN, PLATFORMS
 
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    runtime_data = hass.data[DOMAIN].pop(entry.entry_id)
+    domain_data = hass.data[DOMAIN]
+    runtime_data = domain_data["entries"].pop(entry.entry_id)
     if runtime_data["cancel_start_watch"] is not None:
         runtime_data["cancel_start_watch"]()
     await runtime_data["evcc"].async_stop()
-    await runtime_data["receiver"].async_stop()
-    if not hass.data[DOMAIN]:
+    bus: AblSerialBus = runtime_data["bus"]
+    bus.remove_receiver(entry.entry_id)
+    if not bus.receivers:
+        await bus.async_stop()
+        domain_data["buses"].pop(runtime_data["bus_key"], None)
+    if not domain_data["entries"] and not domain_data["buses"]:
         hass.data.pop(DOMAIN)
     return True
