@@ -3,12 +3,23 @@
     "step": {
       "user": {
         "title": "ABL eMH1 verbinden",
-        "description": "Serielle Schnittstelle der Wallbox konfigurieren.",
-        "data": {"device": "Serielles Gerät", "baudrate": "Baudrate"}
+        "description": "Eine Wallbox an einem gemeinsamen RS485-Adapter einrichten. Für alle Wallboxen denselben Gerätepfad und dieselbe Baudrate verwenden; jede Wallbox benötigt eine eigene Modbus-Adresse.",
+        "data": {
+          "name": "Name der Wallbox",
+          "device": "Serielles Gerät",
+          "baudrate": "Baudrate",
+          "device_address": "Modbus-Adresse"
+        }
       }
     },
-    "error": {"invalid_path": "Bitte einen absoluten Gerätepfad angeben."},
-    "abort": {"already_configured": "Diese serielle Schnittstelle ist bereits eingerichtet."}
+    "error": {
+      "invalid_path": "Bitte einen absoluten Gerätepfad angeben.",
+      "invalid_address": "Bitte eine Modbus-Adresse von 1 bis 247 angeben.",
+      "baudrate_mismatch": "Alle Wallboxen an diesem seriellen Adapter müssen dieselbe Baudrate verwenden."
+    },
+    "abort": {
+      "already_configured": "Diese Modbus-Adresse an diesem seriellen Adapter ist bereits eingerichtet."
+    }
   },
   "entity": {
     "number": {

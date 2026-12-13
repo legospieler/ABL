@@ -290,9 +290,10 @@ class AblSerialReceiver:
                     self._set_status("connected")
                     while not self._stopping:
                         for start_address, count in REGISTER_BLOCKS:
-                            await self._read_register_block(
+                            if not await self._read_register_block(
                                 reader, writer, start_address, count
-                            )
+                            ):
+                                break
                         self.last_poll = datetime.now(UTC).isoformat()
                         self._notify()
                         await asyncio.sleep(self._poll_interval)
@@ -326,10 +327,10 @@ class AblSerialReceiver:
 
     async def _read_register_block(
         self, reader: Any, writer: Any, start_address: int, count: int
-    ) -> None:
+    ) -> bool:
         """Serialize a register read against all other serial transactions."""
         async with self._io_lock:
-            await self._read_register_block_unlocked(
+            return await self._read_register_block_unlocked(
                 reader, writer, start_address, count
             )
 
@@ -404,7 +405,7 @@ class AblSerialReceiver:
 
     async def _read_register_block_unlocked(
         self, reader: Any, writer: Any, start_address: int, count: int
-    ) -> None:
+    ) -> bool:
         """Send a request and parse received bytes without a destructive pre-read."""
         request = build_read_holding_registers_request(
             start_address, count, self.device_address
@@ -430,7 +431,7 @@ class AblSerialReceiver:
                     start_address + count - 1,
                 )
                 self._notify()
-                return
+                return False
             try:
                 chunk = await asyncio.wait_for(reader.read(READ_SIZE), remaining)
             except TimeoutError:
@@ -441,7 +442,7 @@ class AblSerialReceiver:
                     start_address + count - 1,
                 )
                 self._notify()
-                return
+                return False
             if not chunk:
                 raise OSError("Serial stream closed")
 
@@ -499,5 +500,5 @@ class AblSerialReceiver:
                 self.successful_responses += 1
                 self.last_valid_response = datetime.now(UTC).isoformat()
                 self._notify()
-                return
+                return True
             self._notify()

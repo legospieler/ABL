@@ -21,7 +21,7 @@ _LOGGER = logging.getLogger(__name__)
 def _device_info(entry: ConfigEntry) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
-        name="ABL eMH1",
+        name=entry.title,
         manufacturer="ABL",
         model="eMH1",
     )
