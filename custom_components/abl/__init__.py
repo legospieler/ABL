@@ -1,25 +1,37 @@
 """The ABL eMH1 integration."""
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from __future__ import annotations
 
-from .const import DOMAIN, PLATFORMS
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up ABL eMH1 from a config entry."""
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {}
+    from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
+    from .serial import AblSerialReceiver
+
+    receiver = AblSerialReceiver(
+        device=entry.data[CONF_DEVICE],
+        baudrate=entry.data[CONF_BAUDRATE],
+    )
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"receiver": receiver}
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    receiver.start(hass.async_create_task)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload an ABL eMH1 config entry."""
+    from .const import DOMAIN, PLATFORMS
+
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-
-    hass.data[DOMAIN].pop(entry.entry_id, None)
+    runtime_data = hass.data[DOMAIN].pop(entry.entry_id)
+    await runtime_data["receiver"].async_stop()
     if not hass.data[DOMAIN]:
         hass.data.pop(DOMAIN)
-
     return True
