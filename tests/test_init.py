@@ -1,8 +1,10 @@
 """Tests for ABL integration setup lifecycle."""
 
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, patch
 
-from abl import _schedule_receiver_start
+import pytest
+
+from abl import _schedule_receiver_start, async_setup_entry
 
 
 class FakeBus:
@@ -24,13 +26,22 @@ class FakeBus:
         callback(None)  # type: ignore[operator]
 
 
+class FakeConfigEntries:
+    """Minimal config-entry manager for setup tests."""
+
+    async def async_forward_entry_setups(self, _entry: object, _platforms: object):
+        return None
+
+
 class FakeHass:
-    """Expose only the Home Assistant APIs used by the start scheduler."""
+    """Expose only the Home Assistant APIs used by lifecycle tests."""
 
     def __init__(self, *, is_running: bool) -> None:
         self.is_running = is_running
         self.bus = FakeBus()
         self.async_create_task = Mock()
+        self.config_entries = FakeConfigEntries()
+        self.data: dict[str, object] = {}
 
 
 def test_receiver_start_is_deferred_until_homeassistant_started() -> None:
@@ -71,3 +82,32 @@ def test_pending_receiver_start_can_be_cancelled_on_unload() -> None:
 
     assert hass.bus.listeners == {}
     receiver.start.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_setup_registers_started_listener_before_storage_load() -> None:
+    """The one-shot event must be registered before Store.async_load yields."""
+    hass = FakeHass(is_running=False)
+    entry = Mock()
+    entry.entry_id = "test-entry"
+    entry.data = {"device": "/dev/ttyUSB0", "baudrate": 38400}
+    receiver = Mock()
+    controller = Mock()
+    controller.async_load = AsyncMock(
+        side_effect=lambda: (
+            hass.bus.fire("homeassistant_started")
+            if "homeassistant_started" in hass.bus.listeners
+            else pytest.fail("startup listener was not registered before storage load")
+        )
+    )
+    controller.async_stop = AsyncMock()
+    receiver.async_stop = AsyncMock()
+
+    with (
+        patch("abl.serial.AblSerialReceiver", return_value=receiver),
+        patch("abl.evcc.AblEvccController", return_value=controller),
+    ):
+        assert await async_setup_entry(hass, entry)
+
+    receiver.start.assert_called_once_with(hass.async_create_task)
+    assert "homeassistant_started" not in hass.bus.listeners
