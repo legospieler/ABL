@@ -342,6 +342,18 @@ class AblSerialReceiver:
                 except ValueError as err:
                     _LOGGER.warning("Ignoring unexpected ABL response: %s", err)
                     continue
+                # ABL echoes the low byte of the requested start address
+                # in the high byte of the first returned register (for example
+                # 0x0F3F for a read beginning at 0x000F). This distinguishes
+                # delayed replies from the other five-register block.
+                if values[0] >> 8 != start_address & 0xFF:
+                    _LOGGER.warning(
+                        "Ignoring ABL response for unexpected register block "
+                        "0x%04X (first register 0x%04X)",
+                        start_address,
+                        values[0],
+                    )
+                    continue
                 for offset, value in enumerate(values):
                     self.registers[start_address + offset] = value
                 self.successful_responses += 1
