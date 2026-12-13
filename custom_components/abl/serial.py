@@ -196,7 +196,7 @@ def build_write_outlet_state_request(
         )
     )
     lrc = (-sum(pdu)) & 0xFF
-    return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\\r\\n"
+    return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\r\n"
 
 
 def decode_outlet_enabled(registers: dict[int, int]) -> bool | None:
