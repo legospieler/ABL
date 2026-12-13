@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-dev7
+
+- Add a slider to set charging current from 0 A to the detected hardware maximum in 1 A steps.
+- Write the setpoint to register 0x0014 using Modbus ASCII function 16 and confirm the acknowledgement before updating the displayed value.
+- Encode 0 A internally as the ABL special value 1000 (0x03E8); normal values use int(current × 16.6).
+- Serialize reads and writes on the RS485 connection and reject values above the detected hardware maximum.
+- Keep the separate wallbox charging-enable state unchanged; a 0 A setpoint does not physically disable the wallbox.
+
+
 ## 0.1.0-dev6
 
 - Poll holding registers 0x000F–0x0013 and expose the hardware maximum current from 0x000F.

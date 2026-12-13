@@ -16,5 +16,12 @@
     "abort": {
       "already_configured": "This serial interface is already configured."
     }
+  },
+  "entity": {
+    "number": {
+      "charging_current": {
+        "name": "Charging current setpoint"
+      }
+    }
   }
 }

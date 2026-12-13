@@ -16,5 +16,12 @@
     "abort": {
       "already_configured": "Diese serielle Schnittstelle ist bereits eingerichtet."
     }
+  },
+  "entity": {
+    "number": {
+      "charging_current": {
+        "name": "Ladestromvorgabe"
+      }
+    }
   }
 }

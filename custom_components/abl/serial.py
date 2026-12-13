@@ -10,6 +10,8 @@ from typing import Any
 
 from serialx import Parity, SerialException, StopBits, open_serial_connection
 
+from .current import decode_hardware_max_current
+
 _LOGGER = logging.getLogger(__name__)
 READ_SIZE = 256
 DEFAULT_DEVICE_ADDRESS = 1
@@ -139,6 +141,57 @@ def decode_read_holding_registers_response(
     ]
 
 
+def encode_current_setpoint(current: int) -> int:
+    """Convert an ampere setpoint to the ABL duty-cycle register value."""
+    if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+        raise ValueError("Current setpoint must be a non-negative integer")
+    return 1000 if current == 0 else int(current * 16.6)
+
+
+def build_write_current_request(
+    current: int, device_address: int = DEFAULT_DEVICE_ADDRESS
+) -> bytes:
+    """Build the ABL function-16 write for current setpoint register 0x0014."""
+    if not 1 <= device_address <= 247:
+        raise ValueError("Invalid Modbus device address")
+    duty_cycle = encode_current_setpoint(current)
+    pdu = bytes(
+        (
+            device_address,
+            0x10,
+            0x00,
+            0x14,
+            0x00,
+            0x01,
+            0x02,
+            duty_cycle >> 8,
+            duty_cycle & 0xFF,
+        )
+    )
+    lrc = (-sum(pdu)) & 0xFF
+    return b":" + (pdu + bytes((lrc,))).hex().upper().encode("ascii") + b"\r\n"
+
+
+def decode_write_multiple_registers_response(
+    frame: bytes, *, expected_address: int, expected_register: int
+) -> None:
+    """Validate a Modbus function-16 acknowledgement for one register."""
+    if not frame.startswith(b">") or not frame.endswith(b"\r\n"):
+        raise ValueError("Invalid ABL Modbus ASCII response boundaries")
+    try:
+        payload = bytes.fromhex(frame[1:-2].decode("ascii"))
+    except (UnicodeDecodeError, ValueError) as err:
+        raise ValueError("Invalid Modbus ASCII hexadecimal payload") from err
+    if len(payload) != 7 or sum(payload) & 0xFF:
+        raise ValueError("Invalid Modbus function-16 acknowledgement LRC or length")
+    if payload[0] != expected_address or payload[1] != 0x10:
+        raise ValueError("Unexpected Modbus function-16 acknowledgement")
+    register = int.from_bytes(payload[2:4], "big")
+    count = int.from_bytes(payload[4:6], "big")
+    if register != expected_register or count != 1:
+        raise ValueError("Acknowledgement does not match current setpoint register")
+
+
 class AblSerialReceiver:
     """Poll documented ABL register blocks over a read/write serial connection."""
 
@@ -181,6 +234,10 @@ class AblSerialReceiver:
         self.successful_responses = 0
         self.registers: dict[int, int] = {}
         self.last_poll: str | None = None
+        self.current_setpoint: int | None = None
+        self._reader: Any | None = None
+        self._writer: Any | None = None
+        self._io_lock = asyncio.Lock()
 
     def add_listener(self, listener: Callable[[], None]) -> None:
         """Register a callback for state or register updates."""
@@ -227,6 +284,7 @@ class AblSerialReceiver:
                         parity=Parity.EVEN,
                         stopbits=StopBits.ONE,
                     )
+                    self._reader, self._writer = reader, writer
                     self._set_status("connected")
                     while not self._stopping:
                         for start_address, count in REGISTER_BLOCKS:
@@ -249,6 +307,8 @@ class AblSerialReceiver:
                     _LOGGER.exception("Unexpected ABL eMH1 transport error")
                     self._set_status("error", f"{type(err).__name__}: {err}")
                 finally:
+                    self._reader = None
+                    self._writer = None
                     if writer is not None:
                         try:
                             writer.close()
@@ -263,6 +323,84 @@ class AblSerialReceiver:
             self._set_status("disconnected")
 
     async def _read_register_block(
+        self, reader: Any, writer: Any, start_address: int, count: int
+    ) -> None:
+        """Serialize a register read against all other serial transactions."""
+        async with self._io_lock:
+            await self._read_register_block_unlocked(
+                reader, writer, start_address, count
+            )
+
+    async def async_write_current(self, current: int) -> bool:
+        """Write and confirm a current setpoint without disabling the wallbox."""
+        if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+            raise ValueError("Current setpoint must be a non-negative integer")
+        max_current = decode_hardware_max_current(self.registers)
+        if max_current is None:
+            raise ValueError("Hardware maximum current is not available")
+        if current > max_current:
+            raise ValueError(
+                f"Current setpoint exceeds hardware maximum of {max_current} A"
+            )
+
+        async with self._io_lock:
+            reader, writer = self._reader, self._writer
+            if self.status != "connected" or reader is None or writer is None:
+                raise OSError("ABL serial connection is not available")
+            request = build_write_current_request(current, self.device_address)
+            self.last_tx_frame_hex = request.hex(" ").upper()
+            writer.write(request)
+            await writer.drain()
+            _LOGGER.info("Setting ABL charging current to %d A", current)
+            deadline = asyncio.get_running_loop().time() + RESPONSE_TIMEOUT
+            while True:
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    self.response_timeout_count += 1
+                    self._notify()
+                    return False
+                try:
+                    chunk = await asyncio.wait_for(reader.read(READ_SIZE), remaining)
+                except TimeoutError:
+                    self.response_timeout_count += 1
+                    self._notify()
+                    return False
+                if not chunk:
+                    raise OSError(
+                        "Serial stream closed while confirming current setpoint"
+                    )
+                self.received_bytes += len(chunk)
+                self.response_bytes += len(chunk)
+                self.last_rx_chunk_hex = chunk.hex(" ").upper()
+                frames = self._parser.feed(chunk)
+                self.invalid_frame_count = self._parser.invalid_frames
+                self.noise_byte_count = self._parser.noise_bytes
+                self.last_noise_hex = self._parser.last_noise_hex
+                for frame in frames:
+                    self.frame_count += 1
+                    self.last_frame_hex = frame.hex(" ").upper()
+                    self.last_received = datetime.now(UTC).isoformat()
+                    if frame == request:
+                        self.echo_count += 1
+                        continue
+                    try:
+                        decode_write_multiple_registers_response(
+                            frame,
+                            expected_address=self.device_address,
+                            expected_register=0x0014,
+                        )
+                    except ValueError:
+                        _LOGGER.debug(
+                            "Ignoring unrelated frame during current write: %s",
+                            self.last_frame_hex,
+                        )
+                        continue
+                    self.current_setpoint = current
+                    self.last_valid_response = datetime.now(UTC).isoformat()
+                    self._notify()
+                    return True
+
+    async def _read_register_block_unlocked(
         self, reader: Any, writer: Any, start_address: int, count: int
     ) -> None:
         """Send a request and parse received bytes without a destructive pre-read."""
