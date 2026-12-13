@@ -16,10 +16,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .const import CONF_BAUDRATE, CONF_DEVICE, DOMAIN, PLATFORMS
     from .serial import AblSerialReceiver
 
-    receiver = AblSerialReceiver(device=entry.data[CONF_DEVICE], baudrate=entry.data[CONF_BAUDRATE])
+    receiver = AblSerialReceiver(device=entry.data[CONF_DEVICE], baudrate=entry.data[CONF_BAUDRATE])  # noqa: E501
     controller = AblEvccController(hass, entry.entry_id, receiver)
     await controller.async_load()
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"receiver": receiver, "evcc": controller}
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"receiver": receiver, "evcc": controller}  # noqa: E501
     receiver.start(hass.async_create_task)
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
