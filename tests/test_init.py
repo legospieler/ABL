@@ -42,10 +42,10 @@ def test_receiver_start_is_deferred_until_homeassistant_started() -> None:
     receiver.start.assert_not_called()
     assert "homeassistant_started" in hass.bus.listeners
 
-    hass.bus.fire(EVENT_HOMEASSISTANT_STARTED)
+    hass.bus.fire("homeassistant_started")
 
     receiver.start.assert_called_once_with(hass.async_create_task)
-    assert EVENT_HOMEASSISTANT_STARTED not in hass.bus.listeners
+    assert "homeassistant_started" not in hass.bus.listeners
     assert unsubscribe is not None
 
 
