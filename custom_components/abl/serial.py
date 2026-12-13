@@ -1,4 +1,4 @@
-""""Read-only Modbus ASCII transport for the ABL eMH1."""
+"""Read-only Modbus ASCII transport for the ABL eMH1."""
 
 from __future__ import annotations
 
