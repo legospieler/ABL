@@ -38,6 +38,12 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_DEVICE_ADDRESS] = "invalid_address"
             elif not name:
                 errors[CONF_NAME] = "required"
+            elif any(
+                existing.data.get(CONF_DEVICE) == device
+                and existing.data.get(CONF_BAUDRATE) != user_input[CONF_BAUDRATE]
+                for existing in self.hass.config_entries.async_entries(DOMAIN)
+            ):
+                errors["base"] = "baudrate_mismatch"
             else:
                 unique_id = f"{device}:{address}"
                 await self.async_set_unique_id(unique_id)
