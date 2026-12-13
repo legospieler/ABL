@@ -3,7 +3,6 @@
 from pathlib import PurePosixPath
 
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
 
@@ -30,7 +29,10 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=f"ABL eMH1 ({device.rsplit('/', maxsplit=1)[-1]})",
-                    data={CONF_DEVICE: device, CONF_BAUDRATE: user_input[CONF_BAUDRATE]},
+                    data={
+                        CONF_DEVICE: device,
+                        CONF_BAUDRATE: user_input[CONF_BAUDRATE],
+                    },
                 )
 
         schema = vol.Schema(
