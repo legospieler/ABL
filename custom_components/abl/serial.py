@@ -449,18 +449,18 @@ class AblSerialReceiver:
         if not isinstance(enabled, bool):
             raise ValueError("Outlet enabled state must be a boolean")
 
-        current_state = self.registers.get(0x002E)
-        state_code = current_state & 0xFF if current_state is not None else None
-        if enabled and state_code in (0xA1, 0xB1, 0xB2, 0xC2, 0xC3, 0xC4):
-            return True
-        if enabled and state_code not in (0xE0, 0xE2):
-            raise ValueError(
-                "Cannot enable the outlet unless its current ABL state is E0 or E2"
-            )
-        if not enabled and state_code == 0xE0:
-            return True
-
         async with self._io_lock:
+            current_state = self.registers.get(0x002E)
+            state_code = current_state & 0xFF if current_state is not None else None
+            if enabled and state_code in (0xA1, 0xB1, 0xB2, 0xC2, 0xC3, 0xC4):
+                return True
+            if enabled and state_code not in (0xE0, 0xE2):
+                raise ValueError(
+                    "Cannot enable the outlet unless its current ABL state is E0 or E2"
+                )
+            if not enabled and state_code == 0xE0:
+                return True
+
             reader, writer = self._reader, self._writer
             if self.status != "connected" or reader is None or writer is None:
                 raise OSError("ABL serial connection is not available")
