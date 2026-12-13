@@ -2,8 +2,6 @@
 
 from unittest.mock import Mock
 
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
-
 from abl import _schedule_receiver_start
 
 
@@ -42,7 +40,7 @@ def test_receiver_start_is_deferred_until_homeassistant_started() -> None:
     unsubscribe = _schedule_receiver_start(hass, receiver)
 
     receiver.start.assert_not_called()
-    assert EVENT_HOMEASSISTANT_STARTED in hass.bus.listeners
+    assert "homeassistant_started" in hass.bus.listeners
 
     hass.bus.fire(EVENT_HOMEASSISTANT_STARTED)
 
