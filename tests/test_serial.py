@@ -1,4 +1,4 @@
-""""Tests for the read-only Modbus ASCII receive transport."""
+"""Tests for the read-only Modbus ASCII receive transport."""
 
 import asyncio
 import logging
