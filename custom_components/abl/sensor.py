@@ -1,4 +1,5 @@
 """Diagnostic sensor platform for ABL eMH1."""
+
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
