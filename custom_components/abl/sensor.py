@@ -32,7 +32,6 @@ IEC_STATES = {
 RAW_REGISTER_ADDRESSES = (0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035)
 
 
-
 def decode_phase_current(registers: dict[int, int], phase: int) -> int | None:
     """Decode one phase current from the ABL 0x0033–0x0035 response."""
     if phase not in (1, 2, 3):
