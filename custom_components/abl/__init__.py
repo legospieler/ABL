@@ -85,6 +85,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "cancel_start_watch": None,
     }
     domain_data["entries"][entry.entry_id] = runtime_data
+    # Keep the platform lookup shape stable while storing shared bus metadata.
+    domain_data[entry.entry_id] = runtime_data
     try:
         runtime_data["cancel_start_watch"] = _schedule_receiver_start(hass, bus)
         await controller.async_load()
@@ -95,6 +97,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await controller.async_stop()
         bus.remove_receiver(entry.entry_id)
         domain_data["entries"].pop(entry.entry_id, None)
+        domain_data.pop(entry.entry_id, None)
         if not bus.receivers:
             await bus.async_stop()
             domain_data["buses"].pop(bus_key, None)
@@ -112,6 +115,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     domain_data = hass.data[DOMAIN]
     runtime_data = domain_data["entries"].pop(entry.entry_id)
+    domain_data.pop(entry.entry_id, None)
     if runtime_data["cancel_start_watch"] is not None:
         runtime_data["cancel_start_watch"]()
     await runtime_data["evcc"].async_stop()
