@@ -12,15 +12,15 @@ from .serial import AblSerialReceiver
 
 
 def _device_info(entry: ConfigEntry) -> DeviceInfo:
-    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="ABL eMH1", manufacturer="ABL", model="eMH1")
+    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="ABL eMH1", manufacturer="ABL", model="eMH1")  # noqa: E501
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:  # noqa: E501
     receiver: AblSerialReceiver = hass.data[DOMAIN][entry.entry_id]["receiver"]
     controller: AblEvccController = hass.data[DOMAIN][entry.entry_id]["evcc"]
     async_add_entities([
         AblRegisterFlag(entry, receiver, "cp_detected", "CP-Erkennung", 0x8000),
-        AblRegisterFlag(entry, receiver, "duty_reduced", "Duty-Cycle reduziert", 0x4000),
+        AblRegisterFlag(entry, receiver, "duty_reduced", "Duty-Cycle reduziert", 0x4000),  # noqa: E501
         AblRegisterFlag(entry, receiver, "en1", "EN1", 0x1000),
         AblRegisterFlag(entry, receiver, "en2", "EN2", 0x2000),
         AblEvccEnabledBinarySensor(entry, controller),
@@ -33,7 +33,7 @@ class AblRegisterFlag(BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver, key: str, name: str, mask: int) -> None:
+    def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver, key: str, name: str, mask: int) -> None:  # noqa: E501
         self.receiver = receiver
         self.mask = mask
         self._attr_name = name
