@@ -6,13 +6,17 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfElectricCurrent
+from homeassistant.const import UnitOfElectricCurrent, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .current import decode_hardware_max_current, decode_phase_current
+from .current import (
+    decode_hardware_max_current,
+    decode_phase_current,
+    decode_total_charging_power_kw,
+)
 from .serial import AblSerialReceiver
 
 STATUS_LABELS = {
@@ -49,6 +53,7 @@ async def async_setup_entry(
         AblPhaseCurrentSensor(entry, receiver, 1),
         AblPhaseCurrentSensor(entry, receiver, 2),
         AblPhaseCurrentSensor(entry, receiver, 3),
+        AblTotalChargingPowerSensor(entry, receiver),
     ]
     entities.extend(
         AblRawRegisterSensor(entry, receiver, address)
@@ -245,6 +250,31 @@ class AblPhaseCurrentSensor(AblBaseSensor):
             "Phase": f"L{self._phase}",
             "Quellregister": "0x0034/0x0035",
             "Rohwert_Einheit": "A",
+        }
+
+
+class AblTotalChargingPowerSensor(AblBaseSensor):
+    """Expose estimated total charging power from the precise phase currents."""
+
+    _attr_name = "Gesamt-Ladeleistung"
+    _attr_icon = "mdi:ev-station"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+
+    def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver) -> None:
+        super().__init__(entry, receiver, "total_charging_power")
+
+    @property
+    def native_value(self) -> float | None:
+        return decode_total_charging_power_kw(self._receiver.registers)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        return {
+            "Quellregister": "0x0030–0x0032",
+            "Berechnung": "Summe der drei Phasenströme × 230 V",
+            "Messart": "Berechneter Schätzwert, keine direkte Leistungsmessung",
         }
 
 
