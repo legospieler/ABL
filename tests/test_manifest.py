@@ -1,4 +1,5 @@
 """Tests for integration metadata."""
+
 import json
 from pathlib import Path
 
