@@ -229,7 +229,9 @@ class AblSerialReceiver:
                         try:
                             await writer.wait_closed()
                         except (OSError, SerialException):
-                            _LOGGER.debug("Error closing ABL serial port", exc_info=True)
+                            _LOGGER.debug(
+                                "Error closing ABL serial port", exc_info=True
+                            )
                 if not self._stopping:
                     await asyncio.sleep(self._reconnect_delay)
         finally:
