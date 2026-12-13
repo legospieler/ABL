@@ -39,6 +39,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     runtime_data = hass.data[DOMAIN].pop(entry.entry_id)
+    await runtime_data["evcc"].async_stop()
     await runtime_data["receiver"].async_stop()
     if not hass.data[DOMAIN]:
         hass.data.pop(DOMAIN)
