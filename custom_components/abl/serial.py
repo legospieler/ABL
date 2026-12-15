@@ -19,6 +19,7 @@ DEFAULT_POLL_INTERVAL = 1.0
 # Register 0x000F contains the hardware current limit; read its five-register block.
 REGISTER_BLOCKS = ((0x000F, 5), (0x002E, 5), (0x0033, 3))
 RESPONSE_TIMEOUT = 1.0
+REGISTER_BLOCK_RETRIES = 1
 FRAME_STARTS = (ord(":"), ord(">"))
 FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
@@ -328,11 +329,7 @@ class AblSerialReceiver:
                     self._reader, self._writer = reader, writer
                     self._set_status("connected")
                     while not self._stopping:
-                        for start_address, count in REGISTER_BLOCKS:
-                            if not await self._read_register_block(
-                                reader, writer, start_address, count
-                            ):
-                                break
+                        await self.async_poll_register_blocks(reader, writer)
                         self.last_poll = datetime.now(UTC).isoformat()
                         self._notify()
                         await asyncio.sleep(self._poll_interval)
@@ -363,6 +360,34 @@ class AblSerialReceiver:
                     await asyncio.sleep(self._reconnect_delay)
         finally:
             self._set_status("disconnected")
+
+    async def async_poll_register_blocks(self, reader: Any, writer: Any) -> bool:
+        """Poll every block, retrying an isolated timeout once.
+
+        Return whether at least one block responded during this cycle. A failed
+        block must not prevent fresh data from the remaining blocks.
+        """
+        received_response = False
+        for start_address, count in REGISTER_BLOCKS:
+            block_ok = False
+            for attempt in range(REGISTER_BLOCK_RETRIES + 1):
+                if await self._read_register_block(reader, writer, start_address, count):
+                    block_ok = True
+                    received_response = True
+                    break
+                if attempt < REGISTER_BLOCK_RETRIES:
+                    _LOGGER.warning(
+                        "Retrying ABL register block 0x%04X–0x%04X (attempt %d/%d)",
+                        start_address, start_address + count - 1,
+                        attempt + 2, REGISTER_BLOCK_RETRIES + 1,
+                    )
+            if not block_ok:
+                _LOGGER.warning(
+                    "ABL register block 0x%04X–0x%04X failed after %d attempts; "
+                    "continuing with the remaining blocks",
+                    start_address, start_address + count - 1, REGISTER_BLOCK_RETRIES + 1,
+                )
+        return received_response
 
     async def _read_register_block(
         self, reader: Any, writer: Any, start_address: int, count: int
