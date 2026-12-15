@@ -1,6 +1,7 @@
 """Tests for ABL external phase-switch mappings and sequencing."""
 
 import asyncio
+import importlib
 import sys
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, call
@@ -34,11 +35,10 @@ if "homeassistant.core" not in sys.modules:
         }
     )
 
-from abl.phase_switch import (
-    AblPhaseSwitchManager,
-    phase_from_state,
-    state_for_phase,
-)
+phase_switch = importlib.import_module("abl.phase_switch")
+AblPhaseSwitchManager = phase_switch.AblPhaseSwitchManager
+phase_from_state = phase_switch.phase_from_state
+state_for_phase = phase_switch.state_for_phase
 
 
 @pytest.mark.parametrize(
