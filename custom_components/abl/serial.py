@@ -20,6 +20,7 @@ DEFAULT_POLL_INTERVAL = 1.0
 REGISTER_BLOCKS = ((0x000F, 5), (0x002E, 5), (0x0033, 3))
 RESPONSE_TIMEOUT = 1.0
 REGISTER_BLOCK_RETRIES = 1
+MAX_CONSECUTIVE_EMPTY_CYCLES = 3
 FRAME_STARTS = (ord(":"), ord(">"))
 FRAME_END = b"\r\n"
 MAX_FRAME_LENGTH = 513
@@ -328,8 +329,18 @@ class AblSerialReceiver:
                     )
                     self._reader, self._writer = reader, writer
                     self._set_status("connected")
+                    consecutive_empty_cycles = 0
                     while not self._stopping:
-                        await self.async_poll_register_blocks(reader, writer)
+                        cycle_ok = await self.async_poll_register_blocks(reader, writer)
+                        if cycle_ok:
+                            consecutive_empty_cycles = 0
+                        else:
+                            consecutive_empty_cycles += 1
+                            if consecutive_empty_cycles >= MAX_CONSECUTIVE_EMPTY_CYCLES:
+                                raise OSError(
+                                    "No valid ABL responses in "
+                                    f"{MAX_CONSECUTIVE_EMPTY_CYCLES} consecutive poll cycles"
+                                )
                         self.last_poll = datetime.now(UTC).isoformat()
                         self._notify()
                         await asyncio.sleep(self._poll_interval)
