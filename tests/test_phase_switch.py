@@ -1,5 +1,7 @@
 """Tests for ABL external phase-switch mappings and sequencing."""
 
+# isort: skip_file
+
 import asyncio
 import importlib
 import sys
