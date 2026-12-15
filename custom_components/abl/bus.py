@@ -137,15 +137,10 @@ class AblSerialBus:
                             consecutive_empty_cycles[key] = (
                                 consecutive_empty_cycles.get(key, 0) + 1
                             )
-                            if (
-                                consecutive_empty_cycles[key]
-                                >= MAX_CONSECUTIVE_EMPTY_CYCLES
-                            ):
-                                receiver._set_status(
-                                    "error",
-                                    "No valid ABL responses in "
-                                    f"{MAX_CONSECUTIVE_EMPTY_CYCLES} consecutive poll cycles",
-                                )
+                            receiver._set_status(
+                                "error",
+                                "No valid ABL response in this poll cycle",
+                            )
                         receiver._notify()
                     if self._receivers and not any_receiver_responded and all(
                         consecutive_empty_cycles.get(key, 0)
