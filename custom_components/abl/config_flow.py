@@ -1,10 +1,9 @@
 """Config flow for ABL eMH1 wallboxes sharing one RS485 adapter."""
 
-from pathlib import PurePosixPath
-
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import SerialPortSelector, SerialPortSelectorConfig
 
 from .const import (
     BAUDRATES,
@@ -32,9 +31,7 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             device = str(user_input[CONF_DEVICE]).strip()
             address = int(user_input[CONF_DEVICE_ADDRESS])
             name = str(user_input[CONF_NAME]).strip()
-            if not PurePosixPath(device).is_absolute():
-                errors["base"] = "invalid_path"
-            elif not 1 <= address <= 247:
+            if not 1 <= address <= 247:
                 errors[CONF_DEVICE_ADDRESS] = "invalid_address"
             elif not name:
                 errors[CONF_NAME] = "required"
@@ -61,7 +58,9 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_NAME, default="ABL eMH1"): str,
-                vol.Required(CONF_DEVICE, default="/dev/ttyUSB0"): str,
+                vol.Required(CONF_DEVICE): SerialPortSelector(
+                    SerialPortSelectorConfig()
+                ),
                 vol.Required(CONF_BAUDRATE, default=DEFAULT_BAUDRATE): vol.In(
                     BAUDRATES
                 ),
