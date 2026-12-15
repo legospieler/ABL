@@ -142,10 +142,14 @@ class AblSerialBus:
                                 "No valid ABL response in this poll cycle",
                             )
                         receiver._notify()
-                    if self._receivers and not any_receiver_responded and all(
-                        consecutive_empty_cycles.get(key, 0)
-                        >= MAX_CONSECUTIVE_EMPTY_CYCLES
-                        for key in self._receivers
+                    if (
+                        self._receivers
+                        and not any_receiver_responded
+                        and all(
+                            consecutive_empty_cycles.get(key, 0)
+                            >= MAX_CONSECUTIVE_EMPTY_CYCLES
+                            for key in self._receivers
+                        )
                     ):
                         raise OSError(
                             "No ABL wallbox responded in "
