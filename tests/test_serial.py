@@ -339,3 +339,48 @@ async def test_receiver_enable_is_idempotent_when_already_enabled() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
     receiver.registers[0x002E] = 0x2EB1
     assert await receiver.async_set_outlet_enabled(True) is True
+
+
+@pytest.mark.asyncio
+async def test_poll_retries_failed_block_and_continues_remaining_blocks() -> None:
+    """One transient timeout is retried and later blocks are still polled."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    calls: list[int] = []
+    attempts = {0x000F: 0}
+
+    async def read_block(_reader, _writer, start, _count):
+        calls.append(start)
+        if start == 0x000F:
+            attempts[start] += 1
+            return attempts[start] == 2
+        return True
+
+    receiver._read_register_block = read_block
+    assert await receiver.async_poll_register_blocks(object(), object()) is True
+    assert calls == [0x000F, 0x000F, 0x002E, 0x0033]
+
+
+@pytest.mark.asyncio
+async def test_poll_continues_after_block_fails_both_attempts() -> None:
+    """A persistently missing block does not starve other register ranges."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    calls: list[int] = []
+
+    async def read_block(_reader, _writer, start, _count):
+        calls.append(start)
+        return start != 0x000F
+
+    receiver._read_register_block = read_block
+    assert await receiver.async_poll_register_blocks(object(), object()) is True
+    assert calls == [0x000F, 0x000F, 0x002E, 0x0033]
+
+
+@pytest.mark.asyncio
+async def test_poll_reports_no_response_when_every_block_fails() -> None:
+    receiver = AblSerialReceiver("/dev/null", 38400)
+
+    async def read_block(_reader, _writer, _start, _count):
+        return False
+
+    receiver._read_register_block = read_block
+    assert await receiver.async_poll_register_blocks(object(), object()) is False
