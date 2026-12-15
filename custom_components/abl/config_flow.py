@@ -73,11 +73,19 @@ class AblOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
         opts = self.config_entry.options
+        switch_field = (
+            vol.Required("phase_switch_entity", default=opts["phase_switch_entity"])
+            if opts.get("phase_switch_entity")
+            else vol.Required("phase_switch_entity")
+        )
+        feedback_field = (
+            vol.Required("phase_feedback_entity", default=opts["phase_feedback_entity"])
+            if opts.get("phase_feedback_entity")
+            else vol.Required("phase_feedback_entity")
+        )
         schema = vol.Schema({
-            vol.Required("phase_switch_entity", default=opts.get("phase_switch_entity", "")):
-                EntitySelector(EntitySelectorConfig(domain="switch")),
-            vol.Required("phase_feedback_entity", default=opts.get("phase_feedback_entity", "")):
-                EntitySelector(EntitySelectorConfig(domain="binary_sensor")),
+            switch_field: EntitySelector(EntitySelectorConfig(domain="switch")),
+            feedback_field: EntitySelector(EntitySelectorConfig(domain="binary_sensor")),
             vol.Optional("phase_switch_inverted", default=opts.get("phase_switch_inverted", False)): bool,
             vol.Optional("phase_feedback_inverted", default=opts.get("phase_feedback_inverted", False)): bool,
         })
