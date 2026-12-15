@@ -91,7 +91,7 @@ async def test_pending_start_listener_can_be_cancelled_on_unload() -> None:
 
     cancel_listener = _schedule_receiver_start(hass, bus)
     cancel_listener()
-    hass.bus.async_fire("homeassistant_started")
+    await hass.bus.async_fire("homeassistant_started")
 
     bus.start.assert_not_called()
 
@@ -201,7 +201,7 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
 
     # The remaining entry starts the shared bus when HA announces startup.
     hass.is_running = True
-    hass.bus.async_fire("homeassistant_started")
+    await hass.bus.async_fire("homeassistant_started")
     assert bus.start_calls == 1
 
     assert await async_unload_entry(hass, entries[1])
