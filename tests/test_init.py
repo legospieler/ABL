@@ -156,7 +156,8 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
     monkeypatch.setitem(sys.modules, "homeassistant", homeassistant)
     monkeypatch.setitem(sys.modules, "homeassistant.const", ha_const)
 
-    hass = FakeHass(is_running=True)
+    # Both entries are configured before HA fires its started event.
+    hass = FakeHass(is_running=False)
     entries = [
         SimpleNamespace(
             entry_id="box-one",
@@ -184,16 +185,88 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
     assert len(buses) == 1
     bus = buses[0]
     assert set(bus.items) == {"box-one", "box-two"}
-    assert bus.start_calls == 1
+    assert bus.start_calls == 0
+    assert len(hass.bus.listeners["homeassistant_started"]) == 2
 
+    # Unloading one entry must remove only its pending startup listener.
     assert await async_unload_entry(hass, entries[0])
     assert set(bus.items) == {"box-two"}
     assert bus.stop_calls == 0
     assert "box-two" in hass.data["abl"]
+    assert len(hass.bus.listeners["homeassistant_started"]) == 1
+
+    # The remaining entry starts the shared bus when HA announces startup.
+    hass.is_running = True
+    hass.bus.async_fire("homeassistant_started")
+    assert bus.start_calls == 1
 
     assert await async_unload_entry(hass, entries[1])
     assert bus.items == {}
     assert bus.stop_calls == 1
+    assert "abl" not in hass.data
+
+
+@pytest.mark.asyncio
+async def test_setup_failure_cancels_pending_start_listener(monkeypatch) -> None:
+    """A failed config-entry setup must not leave a startup callback behind."""
+
+    class FakeBus:
+        def __init__(self, _device, _baudrate):
+            self.receivers = {}
+            self.stop_calls = 0
+
+        def add_receiver(self, key, receiver):
+            self.receivers[key] = receiver
+
+        def remove_receiver(self, key):
+            self.receivers.pop(key, None)
+
+        def start(self, _create_task):
+            raise AssertionError("Bus must not start before HA is running")
+
+        async def async_stop(self):
+            self.stop_calls += 1
+
+    class FakeReceiver:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+    class FailingController:
+        def __init__(self, *_args):
+            self.async_load = AsyncMock(side_effect=RuntimeError("restore failed"))
+            self.async_stop = AsyncMock()
+
+    bus_module = importlib.import_module("abl.bus")
+    serial_module = importlib.import_module("abl.serial")
+    monkeypatch.setattr(bus_module, "AblSerialBus", FakeBus)
+    monkeypatch.setattr(serial_module, "AblSerialReceiver", FakeReceiver)
+
+    evcc_module = ModuleType("abl.evcc")
+    evcc_module.AblEvccController = FailingController
+    ha_const = ModuleType("homeassistant.const")
+    ha_const.Platform = SimpleNamespace(
+        SENSOR="sensor",
+        BINARY_SENSOR="binary_sensor",
+        NUMBER="number",
+        SWITCH="switch",
+    )
+    homeassistant = ModuleType("homeassistant")
+    homeassistant.const = ha_const
+    monkeypatch.setitem(sys.modules, "abl.evcc", evcc_module)
+    monkeypatch.setitem(sys.modules, "homeassistant", homeassistant)
+    monkeypatch.setitem(sys.modules, "homeassistant.const", ha_const)
+
+    hass = FakeHass(is_running=False)
+    entry = SimpleNamespace(
+        entry_id="failed-box",
+        title="Garage",
+        data={"device": "/dev/ttyUSB0", "baudrate": 38400, "device_address": 1},
+    )
+
+    with pytest.raises(RuntimeError, match="restore failed"):
+        await async_setup_entry(hass, entry)
+
+    assert hass.bus.listeners == {}
     assert "abl" not in hass.data
 
 
