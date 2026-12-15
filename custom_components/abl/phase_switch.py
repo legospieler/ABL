@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .evcc import AblEvccController
+if TYPE_CHECKING:
+    from .evcc import AblEvccController
 
 _LOGGER = logging.getLogger(__name__)
 DISABLE_SETTLE_SECONDS = 5
