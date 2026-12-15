@@ -1,4 +1,5 @@
 """ABL phase selection entity."""
+
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
