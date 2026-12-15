@@ -8,8 +8,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-import serial_asyncio_fast as serial_asyncio
-from serial import SerialException
+import serialx
 
 from .serial import REGISTER_BLOCKS, AblSerialReceiver
 
@@ -24,7 +23,7 @@ class AblSerialBus:
         device: str,
         baudrate: int,
         *,
-        connection_factory: Callable[..., Any] = serial_asyncio.open_serial_connection,
+        connection_factory: Callable[..., Any] = serialx.open_serial_connection,
         reconnect_delay: float = 5.0,
         poll_interval: float = 1.0,
     ) -> None:
@@ -101,7 +100,6 @@ class AblSerialBus:
                     bytesize=8,
                     parity="E",
                     stopbits=1,
-                    timeout=1,
                 )
                 self._reader, self._writer = reader, writer
                 for receiver in self.receivers:
@@ -129,7 +127,6 @@ class AblSerialBus:
                             except (
                                 OSError,
                                 TimeoutError,
-                                SerialException,
                                 ValueError,
                             ) as err:
                                 _LOGGER.warning(
