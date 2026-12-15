@@ -51,6 +51,7 @@ class AblPhaseSwitchManager:
         self.lock = asyncio.Lock()
         self.listeners: list[Callable[[], None]] = []
         self._waiter: asyncio.Future[str] | None = None
+        self._target_phase: str | None = None
         self._unsub = async_track_state_change_event(
             hass, [feedback_entity], self._feedback_changed
         )
@@ -73,7 +74,11 @@ class AblPhaseSwitchManager:
             new_state.state if new_state is not None else None,
             self.feedback_inverted,
         )
-        if phase is not None and self._waiter is not None and not self._waiter.done():
+        if (
+            phase == self._target_phase
+            and self._waiter is not None
+            and not self._waiter.done()
+        ):
             self._waiter.set_result(phase)
         for listener in tuple(self.listeners):
             listener()
@@ -98,6 +103,7 @@ class AblPhaseSwitchManager:
             await asyncio.sleep(DISABLE_SETTLE_SECONDS)
             desired_switch_state = state_for_phase(phase, self.switch_inverted)
             self._waiter = self.hass.loop.create_future()
+            self._target_phase = phase
             try:
                 await self.hass.services.async_call(
                     "switch",
@@ -106,9 +112,11 @@ class AblPhaseSwitchManager:
                     blocking=True,
                 )
                 if self.current_phase != phase:
-                    await asyncio.wait_for(
+                    confirmed = await asyncio.wait_for(
                         self._waiter, timeout=FEEDBACK_TIMEOUT_SECONDS
                     )
+                    if confirmed != phase:
+                        raise HomeAssistantError("Unexpected phase feedback")
             except TimeoutError as err:
                 _LOGGER.error(
                     "No feedback for phase %s within %s seconds; restoring relay "
@@ -121,6 +129,7 @@ class AblPhaseSwitchManager:
                 ) from err
             finally:
                 self._waiter = None
+                self._target_phase = None
 
             if was_enabled:
                 await self.controller.async_set_enabled(True)
