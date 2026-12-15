@@ -183,3 +183,46 @@ async def test_unresponsive_wallbox_does_not_skip_other_addresses() -> None:
     assert polled[:2] == [1, 2]
     assert offline.status == "error"
     assert online.status == "connected"
+
+
+@pytest.mark.asyncio
+async def test_serialx_opens_existing_by_id_device_path() -> None:
+    """Legacy Linux by-id paths are forwarded unchanged to serialx."""
+    legacy_device = "/dev/serial/by-id/usb-ABL_RS485-if00-port0"
+    opened = asyncio.Event()
+    connection_args: list[dict[str, object]] = []
+    writer = FakeWriter()
+
+    async def connection_factory(**kwargs):
+        connection_args.append(kwargs)
+        opened.set()
+        return FakeReader(), writer
+
+    bus = AblSerialBus(
+        legacy_device,
+        38400,
+        connection_factory=connection_factory,
+        reconnect_delay=60,
+        poll_interval=60,
+    )
+    receiver = AblSerialReceiver(legacy_device, 38400, device_address=7)
+    bus.add_receiver("legacy-box", receiver)
+
+    task = asyncio.create_task(bus.async_run())
+    try:
+        await asyncio.wait_for(opened.wait(), timeout=1)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert connection_args == [
+        {
+            "url": legacy_device,
+            "baudrate": 38400,
+            "bytesize": 8,
+            "parity": "E",
+            "stopbits": 1,
+        }
+    ]
+    assert writer.closed
