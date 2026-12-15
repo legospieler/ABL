@@ -25,7 +25,8 @@ def _schedule_receiver_start(
         receiver.start(hass.async_create_task)
         return lambda: None
 
-    def _handle_homeassistant_started(_event: object) -> None:
+    async def _handle_homeassistant_started(_event: object) -> None:
+        """Start the bus in Home Assistant's event loop."""
         receiver.start(hass.async_create_task)
 
     return hass.bus.async_listen_once(
