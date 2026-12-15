@@ -80,6 +80,10 @@ class AblPhaseSwitchManager:
             and not self._waiter.done()
         ):
             self._waiter.set_result(phase)
+        self._notify_listeners()
+
+    def _notify_listeners(self) -> None:
+        """Refresh entities from the authoritative feedback state."""
         for listener in tuple(self.listeners):
             listener()
 
@@ -124,6 +128,9 @@ class AblPhaseSwitchManager:
                     phase, FEEDBACK_TIMEOUT_SECONDS,
                 )
                 await self._restore_switch(original.state)
+                # The select reads the feedback sensor, so refresh it after rollback.
+                # It must never retain the timed-out requested phase.
+                self._notify_listeners()
                 raise HomeAssistantError(
                     f"No phase feedback within {FEEDBACK_TIMEOUT_SECONDS} seconds"
                 ) from err
