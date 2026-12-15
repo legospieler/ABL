@@ -384,3 +384,41 @@ async def test_poll_reports_no_response_when_every_block_fails() -> None:
 
     receiver._read_register_block = read_block
     assert await receiver.async_poll_register_blocks(object(), object()) is False
+
+
+
+@pytest.mark.asyncio
+async def test_receiver_reconnects_after_three_empty_poll_cycles() -> None:
+    """The standalone receiver reopens a silent serial connection."""
+    opened = 0
+
+    async def connection_factory(**_kwargs):
+        nonlocal opened
+        opened += 1
+        return FakeReader(b""), FakeWriter()
+
+    receiver = AblSerialReceiver(
+        "/dev/ttyUSB0",
+        38400,
+        connection_factory=connection_factory,
+        reconnect_delay=0.001,
+        poll_interval=0.001,
+    )
+
+    async def no_response(_reader, _writer):
+        return False
+
+    receiver.async_poll_register_blocks = no_response
+
+    task = asyncio.create_task(receiver.async_run())
+    try:
+        for _ in range(500):
+            if opened >= 2:
+                break
+            await asyncio.sleep(0.001)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert opened >= 2
