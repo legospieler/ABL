@@ -380,8 +380,10 @@ class AblSerialReceiver:
                 if attempt < REGISTER_BLOCK_RETRIES:
                     _LOGGER.warning(
                         "Retrying ABL register block 0x%04X–0x%04X (attempt %d/%d)",
-                        start_address, start_address + count - 1,
-                        attempt + 2, REGISTER_BLOCK_RETRIES + 1,
+                        start_address,
+                        start_address + count - 1,
+                        attempt + 2,
+                        REGISTER_BLOCK_RETRIES + 1,
                     )
             if not block_ok:
                 _LOGGER.warning(
