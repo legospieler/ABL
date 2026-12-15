@@ -184,10 +184,10 @@ async def test_existing_config_entry_keeps_legacy_serial_device_path(monkeypatch
         def __init__(self, device, baudrate):
             self.device = device
             self.baudrate = baudrate
-            self.receivers = []
+            self.receivers = {}
 
-        def add_receiver(self, _key, receiver):
-            self.receivers.append(receiver)
+        def add_receiver(self, key, receiver):
+            self.receivers[key] = receiver
 
         def start(self, _create_task):
             return
@@ -196,7 +196,7 @@ async def test_existing_config_entry_keeps_legacy_serial_device_path(monkeypatch
             return
 
         def remove_receiver(self, receiver_id):
-            return
+            self.receivers.pop(receiver_id, None)
 
     class CapturingReceiver:
         def __init__(self, device, baudrate, *, device_address):
