@@ -11,6 +11,28 @@ import pytest
 from abl import _schedule_receiver_start, async_setup_entry, async_unload_entry
 
 
+class FakeEventBus:
+    """Minimal one-shot event bus for startup lifecycle tests."""
+
+    def __init__(self) -> None:
+        self.listeners = {}
+
+    def async_listen_once(self, event_type, callback):
+        callbacks = self.listeners.setdefault(event_type, [])
+        callbacks.append(callback)
+
+        def unsubscribe():
+            if callback in callbacks:
+                callbacks.remove(callback)
+
+        return unsubscribe
+
+    def async_fire(self, event_type):
+        callbacks = tuple(self.listeners.pop(event_type, ()))
+        for callback in callbacks:
+            callback(None)
+
+
 class FakeConfigEntries:
     """Minimal config-entry manager for setup tests."""
 
@@ -28,44 +50,44 @@ class FakeHass:
         self.is_running = is_running
         self.async_create_task = asyncio.create_task
         self.config_entries = FakeConfigEntries()
+        self.bus = FakeEventBus()
         self.data: dict[str, object] = {}
 
 
-@pytest.mark.asyncio
-async def test_bus_start_waits_for_running_state_then_stops_watcher() -> None:
+def test_bus_start_waits_for_homeassistant_started_event() -> None:
     hass = FakeHass(is_running=False)
     bus = Mock()
 
-    cancel_watcher = _schedule_receiver_start(hass, bus, poll_interval=0.001)
+    cancel_listener = _schedule_receiver_start(hass, bus)
 
-    await asyncio.sleep(0.005)
     bus.start.assert_not_called()
+    assert len(hass.bus.listeners["homeassistant_started"]) == 1
 
     hass.is_running = True
-    await asyncio.sleep(0.01)
+    hass.bus.async_fire("homeassistant_started")
 
     bus.start.assert_called_once_with(hass.async_create_task)
-    cancel_watcher()
+    cancel_listener()
 
 
 def test_bus_starts_immediately_when_ha_is_already_running() -> None:
     hass = FakeHass(is_running=True)
     bus = Mock()
 
-    cancel_watcher = _schedule_receiver_start(hass, bus)
+    cancel_listener = _schedule_receiver_start(hass, bus)
 
     bus.start.assert_called_once_with(hass.async_create_task)
-    cancel_watcher()
+    assert hass.bus.listeners == {}
+    cancel_listener()
 
 
-@pytest.mark.asyncio
-async def test_pending_start_watcher_can_be_cancelled_on_unload() -> None:
+def test_pending_start_listener_can_be_cancelled_on_unload() -> None:
     hass = FakeHass(is_running=False)
     bus = Mock()
 
-    cancel_watcher = _schedule_receiver_start(hass, bus, poll_interval=0.001)
-    cancel_watcher()
-    await asyncio.sleep(0.005)
+    cancel_listener = _schedule_receiver_start(hass, bus)
+    cancel_listener()
+    hass.bus.async_fire("homeassistant_started")
 
     bus.start.assert_not_called()
 
