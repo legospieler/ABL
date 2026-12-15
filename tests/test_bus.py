@@ -180,7 +180,7 @@ async def test_unresponsive_wallbox_does_not_skip_other_addresses() -> None:
         with pytest.raises(asyncio.CancelledError):
             await task
 
-    assert polled[:2] == [1, 2]
+    assert polled[:7] == [1, 1, 1, 1, 1, 1, 2]
     assert offline.status == "error"
     assert online.status == "connected"
 
