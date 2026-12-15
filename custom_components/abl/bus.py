@@ -10,7 +10,7 @@ from typing import Any
 
 import serialx
 
-from .serial import REGISTER_BLOCKS, AblSerialReceiver
+from .serial import AblSerialReceiver
 
 _LOGGER = logging.getLogger(__name__)
 
