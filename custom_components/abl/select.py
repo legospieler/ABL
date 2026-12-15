@@ -32,8 +32,10 @@ class AblPhaseSelect(SelectEntity):
         self.manager = manager
         self._attr_unique_id = f"{entry.entry_id}_phase_count"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)}, name=entry.title,
-            manufacturer="ABL", model="eMH1",
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer="ABL",
+            model="eMH1",
         )
         manager.add_listener(self._updated)
 
