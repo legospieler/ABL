@@ -21,7 +21,9 @@ def phase_from_state(state: str | None, inverted: bool) -> str | None:
     if state not in ("on", "off"):
         return None
     three_phase = state == "on"
-    return "1" if three_phase == inverted else "3" if three_phase else "1"
+    if inverted:
+        three_phase = not three_phase
+    return "3" if three_phase else "1"
 
 
 def state_for_phase(phase: str, inverted: bool) -> str:
