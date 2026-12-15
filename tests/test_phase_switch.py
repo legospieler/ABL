@@ -62,11 +62,7 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
                 state["feedback"] = state["relay"]
                 manager_ref["manager"]._feedback_changed(
                     SimpleNamespace(
-                        data={
-                            "new_state": SimpleNamespace(
-                                state=state["feedback"]
-                            )
-                        }
+                        data={"new_state": SimpleNamespace(state=state["feedback"])}
                     )
                 )
 
