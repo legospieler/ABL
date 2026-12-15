@@ -119,7 +119,8 @@ class AblSerialBus:
                         except (OSError, TimeoutError, ValueError) as err:
                             _LOGGER.warning(
                                 "ABL wallbox at Modbus address %s failed: %s",
-                                receiver.device_address, err,
+                                receiver.device_address,
+                                err,
                             )
                             cycle_ok = False
                             receiver._set_status("error", str(err))
