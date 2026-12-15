@@ -1,25 +1,19 @@
 """Config flow for ABL eMH1 wallboxes sharing one RS485 adapter."""
-
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.selector import SerialPortSelector, SerialPortSelectorConfig
+from homeassistant.helpers.selector import (
+    EntitySelector, EntitySelectorConfig, SerialPortSelector, SerialPortSelectorConfig,
+)
 
 from .const import (
-    BAUDRATES,
-    CONF_BAUDRATE,
-    CONF_DEVICE,
-    CONF_DEVICE_ADDRESS,
-    CONF_NAME,
-    DEFAULT_BAUDRATE,
-    DEFAULT_DEVICE_ADDRESS,
-    DOMAIN,
+    BAUDRATES, CONF_BAUDRATE, CONF_DEVICE, CONF_DEVICE_ADDRESS, CONF_NAME,
+    DEFAULT_BAUDRATE, DEFAULT_DEVICE_ADDRESS, DOMAIN,
 )
 
 
 class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle one wallbox on a shared physical RS485 bus."""
-
+    """Configure one wallbox on a shared physical RS485 bus."""
     VERSION = 2
 
     async def async_step_user(
@@ -42,31 +36,49 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ):
                 errors["base"] = "baudrate_mismatch"
             else:
-                unique_id = f"{device}:{address}"
-                await self.async_set_unique_id(unique_id)
+                await self.async_set_unique_id(f"{device}:{address}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=name,
                     data={
-                        CONF_DEVICE: device,
-                        CONF_BAUDRATE: user_input[CONF_BAUDRATE],
-                        CONF_DEVICE_ADDRESS: address,
-                        CONF_NAME: name,
+                        CONF_DEVICE: device, CONF_BAUDRATE: user_input[CONF_BAUDRATE],
+                        CONF_DEVICE_ADDRESS: address, CONF_NAME: name,
                     },
                 )
-
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_NAME, default="ABL eMH1"): str,
-                vol.Required(CONF_DEVICE): SerialPortSelector(
-                    SerialPortSelectorConfig()
-                ),
-                vol.Required(CONF_BAUDRATE, default=DEFAULT_BAUDRATE): vol.In(
-                    BAUDRATES
-                ),
-                vol.Required(
-                    CONF_DEVICE_ADDRESS, default=DEFAULT_DEVICE_ADDRESS
-                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=247)),
-            }
-        )
+        schema = vol.Schema({
+            vol.Required(CONF_NAME, default="ABL eMH1"): str,
+            vol.Required(CONF_DEVICE): SerialPortSelector(SerialPortSelectorConfig()),
+            vol.Required(CONF_BAUDRATE, default=DEFAULT_BAUDRATE): vol.In(BAUDRATES),
+            vol.Required(CONF_DEVICE_ADDRESS, default=DEFAULT_DEVICE_ADDRESS):
+                vol.All(vol.Coerce(int), vol.Range(min=1, max=247)),
+        })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    @staticmethod
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        """Return external phase-switch options."""
+        return AblOptionsFlow(config_entry)
+
+
+class AblOptionsFlow(config_entries.OptionsFlow):
+    """Configure external relay and independent feedback mapping."""
+
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        self.config_entry = config_entry
+
+    async def async_step_init(
+        self, user_input: dict[str, str | bool] | None = None
+    ) -> FlowResult:
+        """Select external relay and feedback entities."""
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        opts = self.config_entry.options
+        schema = vol.Schema({
+            vol.Required("phase_switch_entity", default=opts.get("phase_switch_entity", "")):
+                EntitySelector(EntitySelectorConfig(domain="switch")),
+            vol.Required("phase_feedback_entity", default=opts.get("phase_feedback_entity", "")):
+                EntitySelector(EntitySelectorConfig(domain="binary_sensor")),
+            vol.Optional("phase_switch_inverted", default=opts.get("phase_switch_inverted", False)): bool,
+            vol.Optional("phase_feedback_inverted", default=opts.get("phase_feedback_inverted", False)): bool,
+        })
+        return self.async_show_form(step_id="init", data_schema=schema)

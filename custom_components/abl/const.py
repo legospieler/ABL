@@ -1,5 +1,4 @@
 """Constants for the ABL eMH1 integration."""
-
 from homeassistant.const import Platform
 
 DOMAIN = "abl"
@@ -13,4 +12,7 @@ DEFAULT_DEVICE_ADDRESS = 1
 DEFAULT_POLL_INTERVAL = 1.0
 RESPONSE_TIMEOUT = 1.0
 REGISTER_BLOCKS = ((0x000F, 5), (0x002E, 5), (0x0033, 3))
-PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SWITCH)
+PLATFORMS = (
+    Platform.SENSOR, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SWITCH,
+    Platform.SELECT,
+)
