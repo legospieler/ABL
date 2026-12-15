@@ -226,3 +226,45 @@ async def test_serialx_opens_existing_by_id_device_path() -> None:
         }
     ]
     assert writer.closed
+
+
+
+@pytest.mark.asyncio
+async def test_bus_reconnects_after_three_empty_cycles() -> None:
+    """A silent disconnect triggers a fresh serial connection attempt."""
+    opened = 0
+    writer = FakeWriter()
+
+    async def connection_factory(**_kwargs):
+        nonlocal opened
+        opened += 1
+        return FakeReader(), writer
+
+    bus = AblSerialBus(
+        "/dev/ttyUSB0",
+        38400,
+        connection_factory=connection_factory,
+        reconnect_delay=0.001,
+        poll_interval=0.001,
+    )
+    receiver = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)
+    bus.add_receiver("box", receiver)
+
+    async def no_response(_reader, _writer, _start, _count):
+        return False
+
+    receiver._read_register_block = no_response
+
+    task = asyncio.create_task(bus.async_run())
+    try:
+        for _ in range(500):
+            if opened >= 2:
+                break
+            await asyncio.sleep(0.001)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert opened >= 2
+    assert writer.closed
