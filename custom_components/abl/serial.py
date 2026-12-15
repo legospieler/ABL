@@ -371,7 +371,9 @@ class AblSerialReceiver:
         for start_address, count in REGISTER_BLOCKS:
             block_ok = False
             for attempt in range(REGISTER_BLOCK_RETRIES + 1):
-                if await self._read_register_block(reader, writer, start_address, count):
+                if await self._read_register_block(
+                    reader, writer, start_address, count
+                ):
                     block_ok = True
                     received_response = True
                     break
@@ -385,7 +387,9 @@ class AblSerialReceiver:
                 _LOGGER.warning(
                     "ABL register block 0x%04X–0x%04X failed after %d attempts; "
                     "continuing with the remaining blocks",
-                    start_address, start_address + count - 1, REGISTER_BLOCK_RETRIES + 1,
+                    start_address,
+                    start_address + count - 1,
+                    REGISTER_BLOCK_RETRIES + 1,
                 )
         return received_response
 
