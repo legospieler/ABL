@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
+
+# Keep this module importable in the lightweight unit-test environment.
+# Home Assistant defines this event as the same string value.
+EVENT_HOMEASSISTANT_STARTED = "homeassistant_started"
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -13,35 +16,22 @@ if TYPE_CHECKING:
     from .bus import AblSerialBus
 
 
-STARTUP_POLL_INTERVAL = 1.0
-
-
 def _schedule_receiver_start(
     hass: HomeAssistant,
     receiver: AblSerialBus,
-    *,
-    poll_interval: float = STARTUP_POLL_INTERVAL,
 ) -> Callable[[], None]:
-    """Start the shared bus after HA is fully running, without blocking setup."""
+    """Start the shared bus once Home Assistant has completed startup."""
     if hass.is_running:
         receiver.start(hass.async_create_task)
         return lambda: None
 
-    async def _wait_for_homeassistant() -> None:
-        try:
-            while not hass.is_running:
-                await asyncio.sleep(poll_interval)
-            receiver.start(hass.async_create_task)
-        except asyncio.CancelledError:
-            raise
+    def _handle_homeassistant_started(_event: object) -> None:
+        receiver.start(hass.async_create_task)
 
-    task = hass.async_create_task(_wait_for_homeassistant())
-
-    def _cancel_watcher() -> None:
-        if not task.done():
-            task.cancel()
-
-    return _cancel_watcher
+    return hass.bus.async_listen_once(
+        EVENT_HOMEASSISTANT_STARTED,
+        _handle_homeassistant_started,
+    )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
