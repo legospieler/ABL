@@ -110,33 +110,19 @@ class AblSerialBus:
                     for key, receiver in tuple(self._receivers.items()):
                         if self._receivers.get(key) is not receiver:
                             continue
-                        cycle_ok = True
-                        for start, count in REGISTER_BLOCKS:
-                            try:
-                                if not await receiver._read_register_block(
-                                    reader, writer, start, count
-                                ):
-                                    cycle_ok = False
-                                    receiver._set_status(
-                                        "error",
-                                        f"No response for register block 0x{start:04X}",
-                                    )
-                                    break
-                            except asyncio.CancelledError:
-                                raise
-                            except (
-                                OSError,
-                                TimeoutError,
-                                ValueError,
-                            ) as err:
-                                _LOGGER.warning(
-                                    "ABL wallbox at Modbus address %s failed: %s",
-                                    receiver.device_address,
-                                    err,
-                                )
-                                cycle_ok = False
-                                receiver._set_status("error", str(err))
-                                break
+                        try:
+                            cycle_ok = await receiver.async_poll_register_blocks(
+                                reader, writer
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except (OSError, TimeoutError, ValueError) as err:
+                            _LOGGER.warning(
+                                "ABL wallbox at Modbus address %s failed: %s",
+                                receiver.device_address, err,
+                            )
+                            cycle_ok = False
+                            receiver._set_status("error", str(err))
                         receiver.last_poll = datetime.now(UTC).isoformat()
                         if cycle_ok:
                             receiver._set_status("connected")
