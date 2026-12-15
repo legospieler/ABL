@@ -22,7 +22,7 @@ from .const import (
 )
 
 
-class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle one wallbox on a shared physical RS485 bus."""
 
     VERSION = 2
