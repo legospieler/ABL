@@ -38,9 +38,13 @@ class AblPhaseSwitchManager:
     """Serialize external phase switching and require physical feedback."""
 
     def __init__(
-        self, hass: HomeAssistant, controller: AblEvccController,
-        switch_entity: str, feedback_entity: str,
-        switch_inverted: bool, feedback_inverted: bool,
+        self,
+        hass: HomeAssistant,
+        controller: AblEvccController,
+        switch_entity: str,
+        feedback_entity: str,
+        switch_inverted: bool,
+        feedback_inverted: bool,
     ) -> None:
         self.hass = hass
         self.controller = controller
@@ -125,7 +129,8 @@ class AblPhaseSwitchManager:
                 _LOGGER.error(
                     "No feedback for phase %s within %s seconds; restoring relay "
                     "and keeping ABL disabled",
-                    phase, FEEDBACK_TIMEOUT_SECONDS,
+                    phase,
+                    FEEDBACK_TIMEOUT_SECONDS,
                 )
                 await self._restore_switch(original.state)
                 # The select reads the feedback sensor, so refresh it after rollback.
