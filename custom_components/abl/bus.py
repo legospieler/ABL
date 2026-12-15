@@ -10,7 +10,7 @@ from typing import Any
 
 import serialx
 
-from .serial import REGISTER_BLOCKS, AblSerialReceiver
+from .serial import MAX_CONSECUTIVE_EMPTY_CYCLES, AblSerialReceiver
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,41 +106,55 @@ class AblSerialBus:
                     receiver._reader = reader
                     receiver._writer = writer
                     receiver._set_status("connected")
+                consecutive_empty_cycles: dict[str, int] = {
+                    key: 0 for key in self._receivers
+                }
                 while not self._stopping:
+                    any_receiver_responded = False
                     for key, receiver in tuple(self._receivers.items()):
                         if self._receivers.get(key) is not receiver:
                             continue
-                        cycle_ok = True
-                        for start, count in REGISTER_BLOCKS:
-                            try:
-                                if not await receiver._read_register_block(
-                                    reader, writer, start, count
-                                ):
-                                    cycle_ok = False
-                                    receiver._set_status(
-                                        "error",
-                                        f"No response for register block 0x{start:04X}",
-                                    )
-                                    break
-                            except asyncio.CancelledError:
-                                raise
-                            except (
-                                OSError,
-                                TimeoutError,
-                                ValueError,
-                            ) as err:
-                                _LOGGER.warning(
-                                    "ABL wallbox at Modbus address %s failed: %s",
-                                    receiver.device_address,
-                                    err,
-                                )
-                                cycle_ok = False
-                                receiver._set_status("error", str(err))
-                                break
+                        try:
+                            cycle_ok = await receiver.async_poll_register_blocks(
+                                reader, writer
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except (OSError, TimeoutError, ValueError) as err:
+                            _LOGGER.warning(
+                                "ABL wallbox at Modbus address %s failed: %s",
+                                receiver.device_address,
+                                err,
+                            )
+                            cycle_ok = False
+                            receiver._set_status("error", str(err))
                         receiver.last_poll = datetime.now(UTC).isoformat()
                         if cycle_ok:
+                            consecutive_empty_cycles[key] = 0
+                            any_receiver_responded = True
                             receiver._set_status("connected")
+                        else:
+                            consecutive_empty_cycles[key] = (
+                                consecutive_empty_cycles.get(key, 0) + 1
+                            )
+                            receiver._set_status(
+                                "error",
+                                "No valid ABL response in this poll cycle",
+                            )
                         receiver._notify()
+                    if (
+                        self._receivers
+                        and not any_receiver_responded
+                        and all(
+                            consecutive_empty_cycles.get(key, 0)
+                            >= MAX_CONSECUTIVE_EMPTY_CYCLES
+                            for key in self._receivers
+                        )
+                    ):
+                        raise OSError(
+                            "No ABL wallbox responded in "
+                            f"{MAX_CONSECUTIVE_EMPTY_CYCLES} consecutive bus cycles"
+                        )
                     await asyncio.sleep(self._poll_interval)
             except asyncio.CancelledError:
                 raise
