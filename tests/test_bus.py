@@ -7,8 +7,10 @@ import pytest
 from abl.bus import AblSerialBus
 from abl.serial import AblSerialReceiver
 
+
 class FakeReader:
     """Reader placeholder; register reads are replaced in these bus tests."""
+
 
 class FakeWriter:
     """Track closing of the single shared serial writer."""
@@ -21,6 +23,7 @@ class FakeWriter:
 
     async def wait_closed(self) -> None:
         return
+
 
 @pytest.mark.asyncio
 async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
@@ -91,6 +94,7 @@ async def test_bus_opens_one_connection_and_polls_each_modbus_address() -> None:
     }
     assert writer.closed
 
+
 def test_wallboxes_share_one_transaction_lock() -> None:
     bus = AblSerialBus("/dev/ttyUSB0", 38400)
     first = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)
@@ -101,6 +105,7 @@ def test_wallboxes_share_one_transaction_lock() -> None:
 
     assert first._io_lock is second._io_lock
     assert first._io_lock is bus._io_lock
+
 
 def test_duplicate_registration_and_modbus_addresses_are_rejected() -> None:
     bus = AblSerialBus("/dev/ttyUSB0", 38400)
@@ -114,6 +119,7 @@ def test_duplicate_registration_and_modbus_addresses_are_rejected() -> None:
     duplicate_address = AblSerialReceiver("/dev/ttyUSB0", 38400, device_address=1)
     with pytest.raises(ValueError, match="already in use"):
         bus.add_receiver("two", duplicate_address)
+
 
 def test_receiver_added_after_connect_inherits_shared_stream() -> None:
     bus = AblSerialBus("/dev/ttyUSB0", 38400)
@@ -129,6 +135,7 @@ def test_receiver_added_after_connect_inherits_shared_stream() -> None:
     assert receiver._writer is writer
     assert receiver.status == "connected"
     assert receiver._io_lock is bus._io_lock
+
 
 @pytest.mark.asyncio
 async def test_unresponsive_wallbox_does_not_skip_other_addresses() -> None:
@@ -177,6 +184,7 @@ async def test_unresponsive_wallbox_does_not_skip_other_addresses() -> None:
     assert offline.status == "error"
     assert online.status == "connected"
 
+
 @pytest.mark.asyncio
 async def test_serialx_opens_existing_by_id_device_path() -> None:
     """Legacy Linux by-id paths are forwarded unchanged to serialx."""
@@ -218,6 +226,7 @@ async def test_serialx_opens_existing_by_id_device_path() -> None:
         }
     ]
     assert writer.closed
+
 
 @pytest.mark.asyncio
 async def test_bus_reconnects_after_three_empty_cycles() -> None:
