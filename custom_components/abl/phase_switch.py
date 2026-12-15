@@ -1,4 +1,5 @@
 """Safe external 1-/3-phase switching for ABL eMH1."""
+
 from __future__ import annotations
 
 import asyncio
