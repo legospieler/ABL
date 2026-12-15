@@ -1,10 +1,38 @@
 """Tests for ABL external phase-switch mappings and sequencing."""
 
 import asyncio
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, call
 
 import pytest
+
+
+if "homeassistant.core" not in sys.modules:
+    homeassistant = ModuleType("homeassistant")
+    homeassistant.__path__ = []
+    core = ModuleType("homeassistant.core")
+    core.Event = object
+    core.HomeAssistant = object
+    core.callback = lambda function: function
+    exceptions = ModuleType("homeassistant.exceptions")
+    exceptions.HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+    helpers = ModuleType("homeassistant.helpers")
+    helpers.__path__ = []
+    event = ModuleType("homeassistant.helpers.event")
+    event.async_track_state_change_event = lambda *_args: lambda: None
+    homeassistant.core = core
+    homeassistant.exceptions = exceptions
+    homeassistant.helpers = helpers
+    sys.modules.update(
+        {
+            "homeassistant": homeassistant,
+            "homeassistant.core": core,
+            "homeassistant.exceptions": exceptions,
+            "homeassistant.helpers": helpers,
+            "homeassistant.helpers.event": event,
+        }
+    )
 
 from abl.phase_switch import (
     AblPhaseSwitchManager,
