@@ -24,6 +24,8 @@ class FakeEventBus:
         def unsubscribe():
             if callback in callbacks:
                 callbacks.remove(callback)
+            if not callbacks:
+                self.listeners.pop(event_type, None)
 
         return unsubscribe
 
