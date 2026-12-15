@@ -1,46 +1,5 @@
 {
-  "config": {
-    "step": {
-      "user": {
-        "title": "ABL eMH1 verbinden",
-        "description": "Den seriellen Anschluss des gemeinsamen RS485-Adapters auswählen. Für alle Wallboxen denselben Anschluss und dieselbe Baudrate verwenden; jede Wallbox benötigt eine eigene Modbus-Adresse.",
-        "data": {
-          "name": "Name der Wallbox",
-          "device": "Serielles Gerät",
-          "baudrate": "Baudrate",
-          "device_address": "Modbus-Adresse"
-        }
-      }
-    },
-    "error": {
-      "invalid_address": "Bitte eine Modbus-Adresse von 1 bis 247 angeben.",
-      "baudrate_mismatch": "Alle Wallboxen an diesem seriellen Adapter müssen dieselbe Baudrate verwenden."
-    },
-    "abort": {
-      "already_configured": "Diese Modbus-Adresse an diesem seriellen Adapter ist bereits eingerichtet."
-    }
-  },
-  "entity": {
-    "number": {
-      "charging_current": {
-        "name": "Ladestromvorgabe"
-      },
-      "evcc_current": {
-        "name": "EVCC-Stromvorgabe"
-      }
-    },
-    "switch": {
-      "evcc_enable": {
-        "name": "EVCC-Ladefreigabe"
-      },
-      "outlet_power": {
-        "name": "Ein-/Ausschalten"
-      }
-    },
-    "binary_sensor": {
-      "evcc_enabled": {
-        "name": "EVCC-Enabled"
-      }
-    }
-  }
+  "config":{"step":{"user":{"title":"ABL eMH1 verbinden","description":"Den seriellen Anschluss des gemeinsamen RS485-Adapters auswählen. Für alle Wallboxen denselben Anschluss und dieselbe Baudrate verwenden; jede Wallbox benötigt eine eigene Modbus-Adresse.","data":{"name":"Name der Wallbox","device":"Serielles Gerät","baudrate":"Baudrate","device_address":"Modbus-Adresse"}}},"error":{"invalid_address":"Bitte eine Modbus-Adresse von 1 bis 247 angeben.","baudrate_mismatch":"Alle Wallboxen an diesem seriellen Adapter müssen dieselbe Baudrate verwenden."},"abort":{"already_configured":"Diese Modbus-Adresse an diesem seriellen Adapter ist bereits eingerichtet."}},
+  "options":{"step":{"init":{"title":"Externe Phasenumschaltung","description":"Externen Umschalter und unabhängige Rückmeldung auswählen. Beide Zuordnungen können separat invertiert werden.","data":{"phase_switch_entity":"Externer Phasenschalter","phase_feedback_entity":"Binärsensor für Phasenrückmeldung","phase_switch_inverted":"Zuordnung des externen Schalters invertieren","phase_feedback_inverted":"Zuordnung der Rückmeldung invertieren"}}}},
+  "entity":{"number":{"charging_current":{"name":"Ladestromvorgabe"},"evcc_current":{"name":"EVCC-Stromvorgabe"}},"switch":{"evcc_enable":{"name":"EVCC-Ladefreigabe"},"outlet_power":{"name":"Ein-/Ausschalten"}},"binary_sensor":{"evcc_enabled":{"name":"EVCC-Enabled"}},"select":{"phase_count":{"name":"Ladephasen"}}}
 }

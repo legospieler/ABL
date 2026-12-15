@@ -153,6 +153,7 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
         BINARY_SENSOR="binary_sensor",
         NUMBER="number",
         SWITCH="switch",
+        SELECT="select",
     )
     homeassistant = ModuleType("homeassistant")
     homeassistant.const = ha_const
@@ -253,6 +254,7 @@ async def test_setup_failure_cancels_pending_start_listener(monkeypatch) -> None
         BINARY_SENSOR="binary_sensor",
         NUMBER="number",
         SWITCH="switch",
+        SELECT="select",
     )
     homeassistant = ModuleType("homeassistant")
     homeassistant.const = ha_const
@@ -323,6 +325,7 @@ async def test_existing_config_entry_keeps_legacy_serial_device_path(
         BINARY_SENSOR="binary_sensor",
         NUMBER="number",
         SWITCH="switch",
+        SELECT="select",
     )
     homeassistant = ModuleType("homeassistant")
     homeassistant.const = ha_const

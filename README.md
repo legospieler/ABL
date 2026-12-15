@@ -34,7 +34,7 @@ The integration exposes native entities for EVCC to write directly: EVCC-Ladefre
 
 ## Safety and scope
 
-The integration also exposes a `Ladestromvorgabe` slider from 0 A to the detected hardware maximum in 1 A steps. It writes one holding register at 0x0014 using Modbus ASCII function 16 and updates its displayed value only after a matching acknowledgement. Normal setpoints are encoded as `int(current × 16.6)`. A setpoint of 0 A uses the ABL-specific raw value `1000` (`0x03E8`); this is only a current setpoint and does not physically disable the wallbox. Reads and writes share a transaction lock so concurrent polling cannot consume a write acknowledgement. The physical outlet enable state is controlled separately through register 0x0005; EVCC current control and the physical outlet switch remain independent. Phase switching is not implemented.
+The integration also exposes a `Ladestromvorgabe` slider from 0 A to the detected hardware maximum in 1 A steps. It writes one holding register at 0x0014 using Modbus ASCII function 16 and updates its displayed value only after a matching acknowledgement. Normal setpoints are encoded as `int(current × 16.6)`. A setpoint of 0 A uses the ABL-specific raw value `1000` (`0x03E8`); this is only a current setpoint and does not physically disable the wallbox. Reads and writes share a transaction lock so concurrent polling cannot consume a write acknowledgement. The physical outlet enable state is controlled separately through register 0x0005; EVCC current control and the physical outlet switch remain independent. External phase switching is described below.
 
 Enable debug logging with this configuration:
 
@@ -42,3 +42,10 @@ Enable debug logging with this configuration:
       default: warning
       logs:
         custom_components.abl: debug
+
+
+## External phase switching
+
+Configure an external HA switch and a binary-sensor feedback entity in the integration options. The two mappings can be inverted independently. The integration exposes a **Ladephasen** select with options `1` and `3`; its displayed value always comes from feedback, not from the last request.
+
+A phase change is serialized: disable the ABL EVCC charging enable, wait 5 seconds, command the external switch, then wait up to **5 seconds** for the feedback sensor to confirm the requested phase. Re-enable ABL only after confirmation and only if it was enabled before the operation. On timeout, restore the external switch's original state and leave ABL disabled. No vehicle-unplug or zero-current check is required. After a Home Assistant restart, the select reports observed feedback; an interrupted operation is never automatically re-enabled.

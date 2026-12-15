@@ -3,7 +3,12 @@
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.selector import SerialPortSelector, SerialPortSelectorConfig
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    SerialPortSelector,
+    SerialPortSelectorConfig,
+)
 
 from .const import (
     BAUDRATES,
@@ -42,8 +47,7 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ):
                 errors["base"] = "baudrate_mismatch"
             else:
-                unique_id = f"{device}:{address}"
-                await self.async_set_unique_id(unique_id)
+                await self.async_set_unique_id(f"{device}:{address}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=name,
@@ -70,3 +74,57 @@ class AblConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    @staticmethod
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        """Return the external phase-switch options flow."""
+        return AblOptionsFlow(config_entry)
+
+
+class AblOptionsFlow(config_entries.OptionsFlow):
+    """Configure the external phase relay and its independent feedback mapping."""
+
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        self.config_entry = config_entry
+
+    async def async_step_init(
+        self, user_input: dict[str, str | bool] | None = None
+    ) -> FlowResult:
+        """Select external relay and feedback entities."""
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+
+        options = self.config_entry.options
+        switch_field = (
+            vol.Required(
+                "phase_switch_entity",
+                default=options["phase_switch_entity"],
+            )
+            if options.get("phase_switch_entity")
+            else vol.Required("phase_switch_entity")
+        )
+        feedback_field = (
+            vol.Required(
+                "phase_feedback_entity",
+                default=options["phase_feedback_entity"],
+            )
+            if options.get("phase_feedback_entity")
+            else vol.Required("phase_feedback_entity")
+        )
+        schema = vol.Schema(
+            {
+                switch_field: EntitySelector(EntitySelectorConfig(domain="switch")),
+                feedback_field: EntitySelector(
+                    EntitySelectorConfig(domain="binary_sensor")
+                ),
+                vol.Optional(
+                    "phase_switch_inverted",
+                    default=options.get("phase_switch_inverted", False),
+                ): bool,
+                vol.Optional(
+                    "phase_feedback_inverted",
+                    default=options.get("phase_feedback_inverted", False),
+                ): bool,
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

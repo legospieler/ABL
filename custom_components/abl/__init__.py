@@ -46,6 +46,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         PLATFORMS,
     )
     from .evcc import AblEvccController
+    from .phase_switch import AblPhaseSwitchManager
     from .serial import AblSerialReceiver
 
     domain_data = hass.data.setdefault(DOMAIN, {"buses": {}, "entries": {}})
@@ -68,9 +69,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     bus.add_receiver(entry.entry_id, receiver)
     controller = AblEvccController(hass, entry.entry_id, receiver)
+
+    opts = getattr(entry, "options", {})
+    phase_switch = None
+    if opts.get("phase_switch_entity") and opts.get("phase_feedback_entity"):
+        phase_switch = AblPhaseSwitchManager(
+            hass,
+            controller,
+            opts["phase_switch_entity"],
+            opts["phase_feedback_entity"],
+            opts.get("phase_switch_inverted", False),
+            opts.get("phase_feedback_inverted", False),
+        )
+
     runtime_data: dict[str, Any] = {
         "receiver": receiver,
         "evcc": controller,
+        "phase_switch": phase_switch,
         "bus": bus,
         "bus_key": bus_key,
         "cancel_start_watch": None,
@@ -85,6 +100,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:
         if runtime_data["cancel_start_watch"] is not None:
             runtime_data["cancel_start_watch"]()
+        if phase_switch is not None:
+            await phase_switch.async_stop()
         await controller.async_stop()
         bus.remove_receiver(entry.entry_id)
         domain_data["entries"].pop(entry.entry_id, None)
@@ -95,7 +112,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not domain_data["entries"] and not domain_data["buses"]:
             hass.data.pop(DOMAIN, None)
         raise
+
+    add_update_listener = getattr(entry, "add_update_listener", None)
+    if add_update_listener is not None:
+        entry.async_on_unload(add_update_listener(async_reload_entry))
     return True
+
+
+async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the integration when its options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -109,6 +135,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     domain_data.pop(entry.entry_id, None)
     if runtime_data["cancel_start_watch"] is not None:
         runtime_data["cancel_start_watch"]()
+    if runtime_data["phase_switch"] is not None:
+        await runtime_data["phase_switch"].async_stop()
     await runtime_data["evcc"].async_stop()
     bus: AblSerialBus = runtime_data["bus"]
     bus.remove_receiver(entry.entry_id)
