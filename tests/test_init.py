@@ -176,7 +176,9 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
 
 
 @pytest.mark.asyncio
-async def test_existing_config_entry_keeps_legacy_serial_device_path(monkeypatch) -> None:
+async def test_existing_config_entry_keeps_legacy_serial_device_path(
+    monkeypatch,
+) -> None:
     """An existing entry's stored by-id path is passed unchanged to serialx bus."""
     legacy_device = "/dev/serial/by-id/usb-ABL_RS485-if00-port0"
 
