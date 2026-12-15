@@ -339,7 +339,8 @@ class AblSerialReceiver:
                             if consecutive_empty_cycles >= MAX_CONSECUTIVE_EMPTY_CYCLES:
                                 raise OSError(
                                     "No valid ABL responses in "
-                                    f"{MAX_CONSECUTIVE_EMPTY_CYCLES} consecutive poll cycles"
+                                    f"{MAX_CONSECUTIVE_EMPTY_CYCLES} consecutive "
+                                    "poll cycles"
                                 )
                         self.last_poll = datetime.now(UTC).isoformat()
                         self._notify()
