@@ -173,3 +173,80 @@ async def test_two_entries_share_one_bus_and_unload_independently(monkeypatch) -
     assert bus.items == {}
     assert bus.stop_calls == 1
     assert "abl" not in hass.data
+
+
+@pytest.mark.asyncio
+async def test_existing_config_entry_keeps_legacy_serial_device_path(
+    monkeypatch,
+) -> None:
+    """An existing entry's stored by-id path is passed unchanged to serialx bus."""
+    legacy_device = "/dev/serial/by-id/usb-ABL_RS485-if00-port0"
+
+    class CapturingBus:
+        def __init__(self, device, baudrate):
+            self.device = device
+            self.baudrate = baudrate
+            self.receivers = {}
+
+        def add_receiver(self, key, receiver):
+            self.receivers[key] = receiver
+
+        def start(self, _create_task):
+            return
+
+        async def async_stop(self):
+            return
+
+        def remove_receiver(self, receiver_id):
+            self.receivers.pop(receiver_id, None)
+
+    class CapturingReceiver:
+        def __init__(self, device, baudrate, *, device_address):
+            self.device = device
+            self.baudrate = baudrate
+            self.device_address = device_address
+
+    class FakeController:
+        def __init__(self, _hass, _entry_id, _receiver):
+            self.async_load = AsyncMock()
+            self.async_stop = AsyncMock()
+
+    bus_module = importlib.import_module("abl.bus")
+    serial_module = importlib.import_module("abl.serial")
+    monkeypatch.setattr(bus_module, "AblSerialBus", CapturingBus)
+    monkeypatch.setattr(serial_module, "AblSerialReceiver", CapturingReceiver)
+
+    evcc_module = ModuleType("abl.evcc")
+    evcc_module.AblEvccController = FakeController
+    ha_const = ModuleType("homeassistant.const")
+    ha_const.Platform = SimpleNamespace(
+        SENSOR="sensor",
+        BINARY_SENSOR="binary_sensor",
+        NUMBER="number",
+        SWITCH="switch",
+    )
+    homeassistant = ModuleType("homeassistant")
+    homeassistant.const = ha_const
+    monkeypatch.setitem(sys.modules, "abl.evcc", evcc_module)
+    monkeypatch.setitem(sys.modules, "homeassistant", homeassistant)
+    monkeypatch.setitem(sys.modules, "homeassistant.const", ha_const)
+
+    hass = FakeHass(is_running=True)
+    entry = SimpleNamespace(
+        entry_id="legacy-box",
+        title="Garage",
+        data={
+            "device": legacy_device,
+            "baudrate": 38400,
+            "device_address": 7,
+        },
+    )
+
+    assert await async_setup_entry(hass, entry)
+
+    runtime = hass.data["abl"]["entries"]["legacy-box"]
+    assert runtime["bus"].device == legacy_device
+    assert runtime["receiver"].device == legacy_device
+    assert runtime["receiver"].device_address == 7
+
+    assert await async_unload_entry(hass, entry)

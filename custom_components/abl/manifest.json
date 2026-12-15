@@ -8,8 +8,6 @@
   "documentation": "https://github.com/legospieler/ABL",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "requirements": [
-    "pyserial-asyncio-fast>=0.11"
-  ],
+  "requirements": [],
   "version": "0.1.0-dev10"
 }

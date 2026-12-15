@@ -8,8 +8,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-import serial_asyncio_fast as serial_asyncio
-from serial import SerialException
+import serialx
 
 from .current import decode_hardware_max_current
 
@@ -242,7 +241,7 @@ class AblSerialReceiver:
         device: str,
         baudrate: int,
         *,
-        connection_factory: Callable[..., Any] = serial_asyncio.open_serial_connection,
+        connection_factory: Callable[..., Any] = serialx.open_serial_connection,
         reconnect_delay: float = 5.0,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
         device_address: int = DEFAULT_DEVICE_ADDRESS,
@@ -325,7 +324,6 @@ class AblSerialReceiver:
                         bytesize=8,
                         parity="E",
                         stopbits=1,
-                        timeout=1,
                     )
                     self._reader, self._writer = reader, writer
                     self._set_status("connected")
@@ -340,7 +338,7 @@ class AblSerialReceiver:
                         await asyncio.sleep(self._poll_interval)
                 except asyncio.CancelledError:
                     raise
-                except (OSError, TimeoutError, SerialException, ValueError) as err:
+                except (OSError, TimeoutError, ValueError) as err:
                     _LOGGER.warning("ABL eMH1 serial communication failed: %s", err)
                     self._set_status("error", str(err))
                 except Exception as err:  # noqa: BLE001

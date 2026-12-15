@@ -2,6 +2,10 @@
 
 Home Assistant custom integration for monitoring and current-setpoint control of the ABL eMH1.
 
+## Requirements
+
+Home Assistant 2026.5.0 or newer is required for the native serial port selector and `serialx` transport. During setup, choose the RS485 adapter from Home Assistant's serial port selector. It stores the most stable available device identifier and also supports ESPHome serial proxy ports. The transport is asynchronous and the physical RS485 adapter is opened once for all configured wallboxes sharing that port.
+
 ## Communication
 
 The integration supports multiple ABL eMH1 wallboxes on one physical RS485 adapter. Add the integration once per wallbox, using the same serial device and baud rate and a distinct Modbus address (1–247) for each wallbox. Each entry creates a separate Home Assistant device with its own measurements, current setpoints and EVCC controls. The adapter is opened only once; requests to configured addresses are serialized and polled in turn. An unresponsive wallbox is bounded by the response timeout and does not permanently stop polling the other addresses. Removing one entry removes only that wallbox from the shared bus; the serial adapter closes when the last wallbox is removed. Removing a config entry also deletes its retained EVCC state. Existing single-wallbox entries are not migrated: remove the old ABL entry and add it again using the new name, serial device, baud rate and Modbus address.\n\nThe integration polls the configured serial device using Modbus ASCII function 03 (Read Holding Registers):

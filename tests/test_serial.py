@@ -274,7 +274,6 @@ async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
         "bytesize": 8,
         "parity": "E",
         "stopbits": 1,
-        "timeout": 1,
     }
 
 
