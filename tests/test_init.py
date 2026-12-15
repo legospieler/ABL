@@ -354,7 +354,6 @@ async def test_existing_config_entry_keeps_legacy_serial_device_path(
     assert await async_unload_entry(hass, entry)
 
 
-
 def test_config_flow_uses_home_assistant_entrypoint_name() -> None:
     """Home Assistant requires the integration flow class to be named ConfigFlow."""
     import ast
