@@ -70,7 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     bus.add_receiver(entry.entry_id, receiver)
     controller = AblEvccController(hass, entry.entry_id, receiver)
 
-    opts = entry.options
+    opts = getattr(entry, "options", {})
     phase_switch = None
     if opts.get("phase_switch_entity") and opts.get("phase_feedback_entity"):
         phase_switch = AblPhaseSwitchManager(
