@@ -85,6 +85,8 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
     manager = AblPhaseSwitchManager(
         Hass(),controller,"switch.relay","binary_sensor.feedback",False,False
     )
+    select_updates = []
+    manager.add_listener(lambda: select_updates.append(manager.current_phase))
     monkeypatch.setattr("abl.phase_switch.asyncio.wait_for",AsyncMock(side_effect=TimeoutError))
     from homeassistant.exceptions import HomeAssistantError
     with pytest.raises(HomeAssistantError,match="No phase feedback"):
@@ -94,3 +96,7 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
         ("switch","turn_off","switch.relay"),
     ]
     controller.async_set_enabled.assert_awaited_once_with(False)
+    # The select is refreshed after rollback and continues to show feedback,
+    # which remains at the original single-phase state.
+    assert select_updates == ["1"]
+    assert manager.current_phase == "1"
