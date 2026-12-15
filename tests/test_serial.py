@@ -16,12 +16,14 @@ from abl.serial import (
     encode_current_setpoint,
 )
 
+
 def make_response(address: int, values: list[int]) -> bytes:
     """Build a valid function-03 Modbus ASCII response for tests."""
     data = b"".join(value.to_bytes(2, "big") for value in values)
     pdu = bytes((address, 0x03, len(data))) + data
     lrc = (-sum(pdu)) & 0xFF
     return b">" + (pdu + bytes((lrc,))).hex().upper().encode() + b"\r\n"
+
 
 class FakeReader:
     """Return one prepared response."""
@@ -35,6 +37,7 @@ class FakeReader:
             return response
         await asyncio.sleep(10)
         return b""
+
 
 class FakeWriter:
     """Capture writes without a physical serial port."""
@@ -54,6 +57,7 @@ class FakeWriter:
     async def wait_closed(self) -> None:
         return
 
+
 def test_abl_response_uses_greater_than_start_marker() -> None:
     """ABL replies use > even though master requests use :."""
     frame = b">0103063300A1646464F6\r\n"
@@ -61,11 +65,13 @@ def test_abl_response_uses_greater_than_start_marker() -> None:
         frame, expected_address=1, expected_count=3
     ) == [0x3300, 0xA164, 0x6464]
 
+
 def test_read_requests_use_documented_register_blocks() -> None:
     """Requests address the exact two documented register ranges."""
     assert build_read_holding_registers_request(0x002E, 5) == b":0103002E0005C9\r\n"
     assert build_read_holding_registers_request(0x0033, 3) == b":010300330003C6\r\n"
     assert build_read_holding_registers_request(0x000F, 5) == b":0103000F0005E8\r\n"
+
 
 def test_request_rejects_invalid_ranges() -> None:
     with pytest.raises(ValueError):
@@ -73,11 +79,13 @@ def test_request_rejects_invalid_ranges() -> None:
     with pytest.raises(ValueError):
         build_read_holding_registers_request(0x002E, 0)
 
+
 def test_decode_register_block_and_example_values() -> None:
     frame = make_response(1, [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640])
     assert decode_read_holding_registers_response(
         frame, expected_address=1, expected_count=5
     ) == [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640]
+
 
 def test_decode_rejects_wrong_count_and_lrc() -> None:
     frame = make_response(1, [0x2EC3])
@@ -91,12 +99,14 @@ def test_decode_rejects_wrong_count_and_lrc() -> None:
             bad, expected_address=1, expected_count=1
         )
 
+
 def test_parser_handles_fragmented_and_concatenated_frames() -> None:
     parser = ModbusAsciiParser()
     frame = make_response(1, [0x2EC3, 0x810A])
     assert parser.feed(frame[:7]) == []
     assert parser.feed(frame[7:] + frame) == [frame, frame]
     assert parser.invalid_frames == 0
+
 
 def test_parser_rejects_bad_lrc_and_recovers() -> None:
     parser = ModbusAsciiParser()
@@ -105,12 +115,14 @@ def test_parser_rejects_bad_lrc_and_recovers() -> None:
     assert parser.feed(invalid + valid) == [valid]
     assert parser.invalid_frames == 1
 
+
 def test_parser_counts_noise_instead_of_silently_discarding_it() -> None:
     parser = ModbusAsciiParser()
     frame = make_response(1, [0x1234])
     assert parser.feed(b"\x00\xffgarbage" + frame) == [frame]
     assert parser.noise_bytes == len(b"\x00\xffgarbage")
     assert parser.last_noise_hex is not None
+
 
 @pytest.mark.asyncio
 async def test_receiver_ignores_echo_and_accepts_response() -> None:
@@ -133,6 +145,7 @@ async def test_receiver_ignores_echo_and_accepts_response() -> None:
     assert receiver.echo_count == 1
     assert receiver.response_timeout_count == 0
 
+
 def test_status_register_example_values() -> None:
     """The documented example is preserved as raw 16-bit register values."""
     values = [0x2EC3, 0x810A, 0x0064, 0x0064, 0x0640]
@@ -140,6 +153,7 @@ def test_status_register_example_values() -> None:
     assert values[1] & 0x8000
     assert values[1] & 0x0FFF == 0x010A
     assert (values[1] & 0x0FFF) / 10 == 26.6
+
 
 @pytest.mark.asyncio
 async def test_receiver_polls_and_updates_hardware_max_current_registers() -> None:
@@ -153,6 +167,7 @@ async def test_receiver_polls_and_updates_hardware_max_current_registers() -> No
     assert writer.writes == [request]
     assert [receiver.registers[0x000F + i] for i in range(5)] == values
     assert receiver.successful_responses == 1
+
 
 @pytest.mark.asyncio
 async def test_receiver_skips_late_response_from_another_register_block() -> None:
@@ -168,22 +183,26 @@ async def test_receiver_skips_late_response_from_another_register_block() -> Non
     assert receiver.registers[0x000F] == 0x0F3F
     assert receiver.successful_responses == 1
 
+
 def test_current_setpoint_encoding_includes_zero_amp_special_case() -> None:
     """Zero amps maps to ABL's special duty-cycle value, not a UI minimum."""
     assert encode_current_setpoint(0) == 0x03E8
     assert encode_current_setpoint(1) == 16
     assert encode_current_setpoint(10) == 166
 
+
 def test_write_current_request_uses_function_16_and_register_0014() -> None:
     """Current writes use one holding register at 0x0014 with a valid LRC."""
     assert build_write_current_request(0) == b":0110001400010203E8ED\r\n"
     assert build_write_current_request(10) == b":0110001400010200A632\r\n"
+
 
 def test_write_current_rejects_negative_and_non_integer_values() -> None:
     with pytest.raises(ValueError):
         build_write_current_request(-1)
     with pytest.raises(ValueError):
         build_write_current_request(1.5)  # type: ignore[arg-type]
+
 
 def test_decode_function_16_acknowledgement() -> None:
     decode_write_multiple_registers_response(
@@ -197,6 +216,7 @@ def test_decode_function_16_acknowledgement() -> None:
             expected_address=1,
             expected_register=0x0014,
         )
+
 
 @pytest.mark.asyncio
 async def test_receiver_writes_zero_amp_and_updates_only_after_ack() -> None:
@@ -212,6 +232,7 @@ async def test_receiver_writes_zero_amp_and_updates_only_after_ack() -> None:
     assert writer.writes == [build_write_current_request(0)]
     assert receiver.current_setpoint == 0
 
+
 @pytest.mark.asyncio
 async def test_receiver_rejects_setpoint_above_maximum_without_writing() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
@@ -223,6 +244,7 @@ async def test_receiver_rejects_setpoint_above_maximum_without_writing() -> None
     with pytest.raises(ValueError, match="exceeds hardware maximum"):
         await receiver.async_write_current(17)
     assert writer.writes == []
+
 
 @pytest.mark.asyncio
 async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
@@ -254,11 +276,13 @@ async def test_receiver_opens_serial_port_with_matfroh_settings() -> None:
         "stopbits": 1,
     }
 
+
 def test_physical_outlet_commands_use_documented_register_0005() -> None:
     """ABL's physical enable/disable commands are distinct from current writes."""
     assert build_write_outlet_state_request(True) == b":01100005000102A1A1A5\r\n"
     assert build_write_outlet_state_request(False) == b":01100005000102E0E027\r\n"
     assert build_write_outlet_state_request(True, 2) == b":02100005000102A1A1A4\r\n"
+
 
 def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
     """Only normal enabled states and the explicit E0 state are reported."""
@@ -269,6 +293,7 @@ def test_decode_outlet_enabled_uses_confirmed_wallbox_status() -> None:
     assert decode_outlet_enabled({0x002E: 0x2EE2}) is None
     assert decode_outlet_enabled({0x002E: 0x2EF2}) is None
     assert decode_outlet_enabled({}) is None
+
 
 @pytest.mark.asyncio
 async def test_receiver_physically_enables_outlet_and_waits_for_ack() -> None:
@@ -285,6 +310,7 @@ async def test_receiver_physically_enables_outlet_and_waits_for_ack() -> None:
     # The switch feedback remains tied to the polled status register.
     assert decode_outlet_enabled(receiver.registers) is False
 
+
 @pytest.mark.asyncio
 async def test_receiver_physically_disables_outlet_with_ack() -> None:
     """The E0E0 command is independent of the current setpoint register."""
@@ -298,6 +324,7 @@ async def test_receiver_physically_disables_outlet_with_ack() -> None:
     assert await receiver.async_set_outlet_enabled(False) is True
     assert writer.writes == [build_write_outlet_state_request(False)]
 
+
 @pytest.mark.asyncio
 async def test_receiver_does_not_enable_from_unsupported_state() -> None:
     """A1 is only requested from the documented E0 or E2 states."""
@@ -306,11 +333,13 @@ async def test_receiver_does_not_enable_from_unsupported_state() -> None:
     with pytest.raises(ValueError, match="state is E0 or E2"):
         await receiver.async_set_outlet_enabled(True)
 
+
 @pytest.mark.asyncio
 async def test_receiver_enable_is_idempotent_when_already_enabled() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
     receiver.registers[0x002E] = 0x2EB1
     assert await receiver.async_set_outlet_enabled(True) is True
+
 
 @pytest.mark.asyncio
 async def test_poll_retries_failed_block_and_continues_remaining_blocks() -> None:
@@ -330,6 +359,7 @@ async def test_poll_retries_failed_block_and_continues_remaining_blocks() -> Non
     assert await receiver.async_poll_register_blocks(object(), object()) is True
     assert calls == [0x000F, 0x000F, 0x002E, 0x0033]
 
+
 @pytest.mark.asyncio
 async def test_poll_continues_after_block_fails_both_attempts() -> None:
     """A persistently missing block does not starve other register ranges."""
@@ -344,6 +374,7 @@ async def test_poll_continues_after_block_fails_both_attempts() -> None:
     assert await receiver.async_poll_register_blocks(object(), object()) is True
     assert calls == [0x000F, 0x000F, 0x002E, 0x0033]
 
+
 @pytest.mark.asyncio
 async def test_poll_reports_no_response_when_every_block_fails() -> None:
     receiver = AblSerialReceiver("/dev/null", 38400)
@@ -353,6 +384,7 @@ async def test_poll_reports_no_response_when_every_block_fails() -> None:
 
     receiver._read_register_block = read_block
     assert await receiver.async_poll_register_blocks(object(), object()) is False
+
 
 @pytest.mark.asyncio
 async def test_receiver_reconnects_after_three_empty_poll_cycles() -> None:
