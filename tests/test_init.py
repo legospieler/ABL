@@ -352,3 +352,29 @@ async def test_existing_config_entry_keeps_legacy_serial_device_path(
     assert runtime["receiver"].device_address == 7
 
     assert await async_unload_entry(hass, entry)
+
+
+
+def test_config_flow_uses_home_assistant_entrypoint_name() -> None:
+    """Home Assistant requires the integration flow class to be named ConfigFlow."""
+    import ast
+    from pathlib import Path
+
+    source_path = (
+        Path(__file__).parents[1] / "custom_components" / "abl" / "config_flow.py"
+    )
+    module = ast.parse(source_path.read_text(encoding="utf-8"))
+    flow_classes = [
+        node
+        for node in module.body
+        if isinstance(node, ast.ClassDef)
+        and any(
+            isinstance(base, ast.Attribute)
+            and base.attr == "ConfigFlow"
+            and isinstance(base.value, ast.Name)
+            and base.value.id == "config_entries"
+            for base in node.bases
+        )
+    ]
+
+    assert [node.name for node in flow_classes] == ["ConfigFlow"]
