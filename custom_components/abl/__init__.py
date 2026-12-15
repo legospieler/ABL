@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+# Keep this module importable in the lightweight unit-test environment.
+# Home Assistant defines this event as the same string value.
+EVENT_HOMEASSISTANT_STARTED = "homeassistant_started"
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
