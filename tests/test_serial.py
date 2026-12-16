@@ -333,7 +333,7 @@ async def test_receiver_can_restore_outlet_before_status_poll_updates() -> None:
     receiver.status = "connected"
     writer = FakeWriter()
     receiver._reader, receiver._writer = (
-        FakeReader(b">011000050001E9\\r\\n"),
+        FakeReader(b">011000050001E9\r\n"),
         writer,
     )
 
@@ -341,7 +341,7 @@ async def test_receiver_can_restore_outlet_before_status_poll_updates() -> None:
     # The polled status still says C2, but the disable command was acknowledged.
     assert receiver.registers[0x002E] == 0x2EC2
 
-    receiver._reader = FakeReader(b">011000050001DA\\r\\n")
+    receiver._reader = FakeReader(b">011000050001DA\r\n")
     assert await receiver.async_set_outlet_enabled(True) is True
     assert writer.writes == [
         build_write_outlet_state_request(False),
