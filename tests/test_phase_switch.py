@@ -1,4 +1,4 @@
-"""Tests for ABL external phase-switch mappings and sequencing."""
+"""Tests for ABL external phase-switch mappings, sequencing, and lifecycle."""
 
 # isort: skip_file
 
@@ -212,7 +212,8 @@ async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monke
         call(False),
         call(True),
     ]
-    assert select_updates == ["1"]
+    assert select_updates
+    assert all(value == "1" for value in select_updates)
     assert manager.current_phase == "1"
 
 
@@ -383,3 +384,61 @@ def test_phase_select_is_created_and_identified_per_config_entry():
 
     assert "hass.data[DOMAIN][entry.entry_id]" in source
     assert 'f"{entry.entry_id}_phase_count"' in source
+
+
+@pytest.mark.asyncio
+async def test_switching_state_is_announced_and_cleared_after_phase_change(monkeypatch):
+    state = {"relay": "off", "feedback": "off"}
+    switching_states = []
+
+    class States:
+        def get(self, entity_id):
+            return SimpleNamespace(state=state[entity_id.split(".")[1]])
+
+    manager_ref = {}
+
+    class Services:
+        async def async_call(self, domain, service, data, blocking):
+            state["relay"] = "on" if service == "turn_on" else "off"
+            state["feedback"] = state["relay"]
+            manager_ref["manager"]._feedback_changed(
+                SimpleNamespace(
+                    data={"new_state": SimpleNamespace(state=state["feedback"])}
+                )
+            )
+
+    class Hass:
+        states = States()
+        services = Services()
+        loop = asyncio.get_running_loop()
+
+    receiver = SimpleNamespace(
+        registers={0x002E: 0x2EA1},
+        async_set_outlet_enabled=AsyncMock(return_value=True),
+        async_refresh_outlet_state=AsyncMock(return_value=False),
+    )
+    monkeypatch.setattr(
+        "abl.phase_switch.async_track_state_change_event",
+        lambda *_: lambda: None,
+    )
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr("abl.phase_switch.asyncio.sleep", no_wait)
+    manager = AblPhaseSwitchManager(
+        Hass(), receiver, "switch.relay", "binary_sensor.feedback", False, False
+    )
+
+    async def skip_outlet_wait():
+        return None
+
+    monkeypatch.setattr(manager, "_wait_for_outlet_disabled", skip_outlet_wait)
+    manager_ref["manager"] = manager
+    manager.add_listener(lambda: switching_states.append(manager.is_switching))
+
+    await manager.async_set_phase("3")
+
+    assert switching_states[0] is True
+    assert switching_states[-1] is False
+    assert manager.is_switching is False

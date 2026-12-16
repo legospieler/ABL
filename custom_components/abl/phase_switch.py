@@ -61,6 +61,7 @@ class AblPhaseSwitchManager:
         self.feedback_inverted = feedback_inverted
         self.lock = asyncio.Lock()
         self.listeners: list[Callable[[], None]] = []
+        self.is_switching = False
         self._waiter: asyncio.Future[str] | None = None
         self._target_phase: str | None = None
         self._unsub = async_track_state_change_event(
@@ -133,70 +134,79 @@ class AblPhaseSwitchManager:
         async with self.lock:
             if self.current_phase == phase:
                 return
-            original = self.hass.states.get(self.switch_entity)
-            if original is None or original.state not in ("on", "off"):
-                raise HomeAssistantError("External phase switch state is unavailable")
-
-            outlet_was_enabled = decode_outlet_enabled(self.receiver.registers)
-            if outlet_was_enabled is None:
-                raise HomeAssistantError("ABL physical outlet state is unavailable")
-
-            # Remember that a disable was attempted so the original state is
-            # restored even if the command acknowledgement or phase change fails.
-            outlet_disable_attempted = False
+            self.is_switching = True
+            self._notify_listeners()
             try:
-                if outlet_was_enabled:
-                    outlet_disable_attempted = True
-                    if not await self.receiver.async_set_outlet_enabled(False):
-                        raise HomeAssistantError(
-                            "ABL did not acknowledge the physical "
-                            "outlet disable command"
-                        )
-                    # A write acknowledgement is not proof that the wallbox has
-                    # entered E0. Read status register 0x002E until E0 is reported.
-                    await self._wait_for_outlet_disabled()
-
-                # Start the additional five-second settling delay only after E0.
-                await asyncio.sleep(DISABLE_SETTLE_SECONDS)
-                desired_switch_state = state_for_phase(phase, self.switch_inverted)
-                self._waiter = self.hass.loop.create_future()
-                self._target_phase = phase
-                try:
-                    await self.hass.services.async_call(
-                        "switch",
-                        "turn_on" if desired_switch_state == "on" else "turn_off",
-                        {"entity_id": self.switch_entity},
-                        blocking=True,
-                    )
-                    if self.current_phase != phase:
-                        confirmed = await asyncio.wait_for(
-                            self._waiter, timeout=FEEDBACK_TIMEOUT_SECONDS
-                        )
-                        if confirmed != phase:
-                            raise HomeAssistantError("Unexpected phase feedback")
-                except TimeoutError as err:
-                    _LOGGER.error(
-                        "No feedback for phase %s within %s seconds; restoring relay",
-                        phase,
-                        FEEDBACK_TIMEOUT_SECONDS,
-                    )
-                    await self._restore_switch(original.state)
-                    # Refresh the select from the feedback sensor after rollback.
-                    self._notify_listeners()
-                    raise HomeAssistantError(
-                        f"No phase feedback within {FEEDBACK_TIMEOUT_SECONDS} seconds"
-                    ) from err
-                finally:
-                    self._waiter = None
-                    self._target_phase = None
+                await self._async_perform_phase_change(phase)
             finally:
-                # Restore the actual ABL outlet state on success, timeout, or
-                # another failure. This is register 0x0005 (A1A1/E0E0), not 0 A.
-                if outlet_disable_attempted:
-                    if not await self.receiver.async_set_outlet_enabled(True):
-                        raise HomeAssistantError(
-                            "ABL did not confirm restoration of the physical outlet"
-                        )
+                self.is_switching = False
+                self._notify_listeners()
+
+    async def _async_perform_phase_change(self, phase: str) -> None:
+        """Run the physical switching sequence while the IEC state is frozen."""
+        original = self.hass.states.get(self.switch_entity)
+        if original is None or original.state not in ("on", "off"):
+            raise HomeAssistantError("External phase switch state is unavailable")
+
+        outlet_was_enabled = decode_outlet_enabled(self.receiver.registers)
+        if outlet_was_enabled is None:
+            raise HomeAssistantError("ABL physical outlet state is unavailable")
+
+        # Remember that a disable was attempted so the original state is
+        # restored even if the command acknowledgement or phase change fails.
+        outlet_disable_attempted = False
+        try:
+            if outlet_was_enabled:
+                outlet_disable_attempted = True
+                if not await self.receiver.async_set_outlet_enabled(False):
+                    raise HomeAssistantError(
+                        "ABL did not acknowledge the physical outlet disable command"
+                    )
+                # A write acknowledgement is not proof that the wallbox has
+                # entered E0. Read status register 0x002E until E0 is reported.
+                await self._wait_for_outlet_disabled()
+
+            # Start the additional five-second settling delay only after E0.
+            await asyncio.sleep(DISABLE_SETTLE_SECONDS)
+            desired_switch_state = state_for_phase(phase, self.switch_inverted)
+            self._waiter = self.hass.loop.create_future()
+            self._target_phase = phase
+            try:
+                await self.hass.services.async_call(
+                    "switch",
+                    "turn_on" if desired_switch_state == "on" else "turn_off",
+                    {"entity_id": self.switch_entity},
+                    blocking=True,
+                )
+                if self.current_phase != phase:
+                    confirmed = await asyncio.wait_for(
+                        self._waiter, timeout=FEEDBACK_TIMEOUT_SECONDS
+                    )
+                    if confirmed != phase:
+                        raise HomeAssistantError("Unexpected phase feedback")
+            except TimeoutError as err:
+                _LOGGER.error(
+                    "No feedback for phase %s within %s seconds; restoring relay",
+                    phase,
+                    FEEDBACK_TIMEOUT_SECONDS,
+                )
+                await self._restore_switch(original.state)
+                # Refresh the select from the feedback sensor after rollback.
+                self._notify_listeners()
+                raise HomeAssistantError(
+                    f"No phase feedback within {FEEDBACK_TIMEOUT_SECONDS} seconds"
+                ) from err
+            finally:
+                self._waiter = None
+                self._target_phase = None
+        finally:
+            # Restore the actual ABL outlet state on success, timeout, or
+            # another failure. This is register 0x0005 (A1A1/E0E0), not 0 A.
+            if outlet_disable_attempted:
+                if not await self.receiver.async_set_outlet_enabled(True):
+                    raise HomeAssistantError(
+                        "ABL did not confirm restoration of the physical outlet"
+                    )
 
     async def _restore_switch(self, original_state: str) -> None:
         """Restore the relay to its exact original state."""
