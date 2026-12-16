@@ -429,7 +429,11 @@ async def test_switching_state_is_announced_and_cleared_after_phase_change(monke
     manager = AblPhaseSwitchManager(
         Hass(), receiver, "switch.relay", "binary_sensor.feedback", False, False
     )
-    monkeypatch.setattr(manager, "_wait_for_outlet_disabled", no_wait)
+
+    async def skip_outlet_wait():
+        return None
+
+    monkeypatch.setattr(manager, "_wait_for_outlet_disabled", skip_outlet_wait)
     manager_ref["manager"] = manager
     manager.add_listener(lambda: switching_states.append(manager.is_switching))
 
