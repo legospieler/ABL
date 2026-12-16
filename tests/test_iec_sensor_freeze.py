@@ -1,4 +1,4 @@
-""""Direct regression tests for the IEC sensor freeze during phase switching."""
+"""Direct regression tests for the IEC sensor freeze during phase switching."""
 
 import importlib
 import sys
@@ -12,7 +12,9 @@ def _install_home_assistant_sensor_stubs():
     if not hasattr(ha, "__path__"):
         ha.__path__ = []
 
-    core = sys.modules.setdefault("homeassistant.core", ModuleType("homeassistant.core"))
+    core = sys.modules.setdefault(
+        "homeassistant.core", ModuleType("homeassistant.core")
+    )
     core.HomeAssistant = object
     core.callback = lambda function: function
     ha.core = core
@@ -125,7 +127,6 @@ def test_iec_sensor_freezes_last_value_and_resumes_live_updates():
     )
 
     assert iec.native_value == "C"
-
     phase_switch.set_switching(True)
     assert iec.native_value == "C"
 
@@ -146,11 +147,10 @@ def test_iec_sensor_freezes_last_value_and_resumes_live_updates():
 def test_iec_sensor_freezes_unavailable_value_without_leaking_intermediate_state():
     """A missing initial IEC value stays unavailable until switching is over."""
     iec, receiver, phase_switch = make_iec_sensor(None)
-
     assert iec.native_value is None
+
     phase_switch.set_switching(True)
     receiver.update_status(0x2EC2)
-
     assert iec.native_value is None
 
     phase_switch.set_switching(False)
@@ -166,4 +166,3 @@ def test_iec_sensor_without_phase_manager_remains_fully_live():
     assert iec.native_value == "C"
     receiver.update_status(0x2EA1)
     assert iec.native_value == "A"
-"
