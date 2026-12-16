@@ -243,9 +243,12 @@ async def test_no_phase_switch_without_fresh_e0_confirmation(monkeypatch):
         "abl.phase_switch.async_track_state_change_event",
         lambda *_: lambda: None,
     )
+    async def status_never_reaches_e0(awaitable, timeout):
+        await awaitable
+        raise TimeoutError
+
     monkeypatch.setattr(
-        "abl.phase_switch.asyncio.wait_for",
-        AsyncMock(side_effect=TimeoutError),
+        "abl.phase_switch.asyncio.wait_for", status_never_reaches_e0
     )
     manager = AblPhaseSwitchManager(
         Hass(),
