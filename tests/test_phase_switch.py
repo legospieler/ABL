@@ -190,7 +190,62 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
         ("switch", "turn_off", "switch.relay"),
     ]
     controller.async_set_enabled.assert_awaited_once_with(False)
-    # The select is refreshed after rollback and continues to show feedback,
-    # which remains at the original single-phase state.
     assert select_updates == ["1"]
     assert manager.current_phase == "1"
+
+
+def test_each_wallbox_has_an_independent_phase_manager(monkeypatch):
+    """Each config entry's manager reads only its own feedback entity."""
+    states = {
+        "binary_sensor.garage_phase": "off",
+        "binary_sensor.carport_phase": "on",
+    }
+
+    class States:
+        def get(self, entity_id):
+            value = states.get(entity_id)
+            return SimpleNamespace(state=value) if value is not None else None
+
+    class Hass:
+        states = States()
+        loop = None
+
+    monkeypatch.setattr(
+        "abl.phase_switch.async_track_state_change_event",
+        lambda *_args: lambda: None,
+    )
+    garage = AblPhaseSwitchManager(
+        Hass(),
+        SimpleNamespace(enabled=True),
+        "switch.garage_phase",
+        "binary_sensor.garage_phase",
+        False,
+        False,
+    )
+    carport = AblPhaseSwitchManager(
+        Hass(),
+        SimpleNamespace(enabled=True),
+        "switch.carport_phase",
+        "binary_sensor.carport_phase",
+        False,
+        False,
+    )
+
+    assert garage is not carport
+    assert garage.current_phase == "1"
+    assert carport.current_phase == "3"
+
+    states["binary_sensor.garage_phase"] = "on"
+    assert garage.current_phase == "3"
+    assert carport.current_phase == "3"
+
+
+def test_phase_select_is_created_and_identified_per_config_entry():
+    """The select platform binds its manager and unique ID to one wallbox entry."""
+    from pathlib import Path
+
+    source_path = Path(__file__).parents[1] / "custom_components" / "abl" / "select.py"
+    source = source_path.read_text(encoding="utf-8")
+
+    assert "hass.data[DOMAIN][entry.entry_id]" in source
+    assert 'f"{entry.entry_id}_phase_count"' in source
