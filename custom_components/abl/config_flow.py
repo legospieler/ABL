@@ -78,14 +78,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     def async_get_options_flow(config_entry: config_entries.ConfigEntry):
         """Return the external phase-switch options flow."""
-        return AblOptionsFlow(config_entry)
+        return AblOptionsFlow()
 
 
 class AblOptionsFlow(config_entries.OptionsFlow):
     """Configure the external phase relay and its independent feedback mapping."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        super().__init__(config_entry)
 
     async def async_step_init(
         self, user_input: dict[str, str | bool] | None = None
