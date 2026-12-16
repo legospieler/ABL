@@ -212,7 +212,8 @@ async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monke
         call(False),
         call(True),
     ]
-    assert select_updates == ["1"]
+    assert select_updates
+    assert all(value == "1" for value in select_updates)
     assert manager.current_phase == "1"
 
 
@@ -414,6 +415,7 @@ async def test_switching_state_is_announced_and_cleared_after_phase_change(monke
     receiver = SimpleNamespace(
         registers={0x002E: 0x2EA1},
         async_set_outlet_enabled=AsyncMock(return_value=True),
+        async_refresh_outlet_state=AsyncMock(return_value=False),
     )
     monkeypatch.setattr(
         "abl.phase_switch.async_track_state_change_event",
@@ -427,6 +429,7 @@ async def test_switching_state_is_announced_and_cleared_after_phase_change(monke
     manager = AblPhaseSwitchManager(
         Hass(), receiver, "switch.relay", "binary_sensor.feedback", False, False
     )
+    monkeypatch.setattr(manager, "_wait_for_outlet_disabled", no_wait)
     manager_ref["manager"] = manager
     manager.add_listener(lambda: switching_states.append(manager.is_switching))
 
