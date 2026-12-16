@@ -248,7 +248,8 @@ async def test_no_phase_switch_without_fresh_e0_confirmation(monkeypatch):
         raise TimeoutError
 
     monkeypatch.setattr(
-        "abl.phase_switch.asyncio.wait_for", status_never_reaches_e0
+        "abl.phase_switch.asyncio.wait_for",
+        status_never_reaches_e0,
     )
     manager = AblPhaseSwitchManager(
         Hass(),
