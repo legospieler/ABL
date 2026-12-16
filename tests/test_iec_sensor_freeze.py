@@ -187,8 +187,7 @@ def test_current_and_total_power_sensors_use_zero_for_unknown_values():
 
     hardware_max = sensor.AblHardwareMaxCurrentSensor(entry, receiver)
     phase_currents = [
-        sensor.AblPhaseCurrentSensor(entry, receiver, phase)
-        for phase in (1, 2, 3)
+        sensor.AblPhaseCurrentSensor(entry, receiver, phase) for phase in (1, 2, 3)
     ]
     total_power = sensor.AblTotalChargingPowerSensor(entry, receiver)
 
