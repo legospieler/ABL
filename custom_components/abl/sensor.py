@@ -44,10 +44,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up ABL register status entities."""
     receiver: AblSerialReceiver = hass.data[DOMAIN][entry.entry_id]["receiver"]
+    phase_switch = hass.data[DOMAIN][entry.entry_id].get("phase_switch")
     entities: list[SensorEntity] = [
         AblConnectionSensor(entry, receiver),
         AblWallboxStateSensor(entry, receiver),
-        AblIecStateSensor(entry, receiver),
+        AblIecStateSensor(entry, receiver, phase_switch),
         AblDutyCycleSensor(entry, receiver),
         AblHardwareMaxCurrentSensor(entry, receiver),
         AblPhaseCurrentSensor(entry, receiver, 1),
@@ -155,13 +156,37 @@ class AblIecStateSensor(AblBaseSensor):
     _attr_name = "IEC-Ladezustand"
     _attr_icon = "mdi:ev-plug-type2"
 
-    def __init__(self, entry: ConfigEntry, receiver: AblSerialReceiver) -> None:
+    def __init__(
+        self, entry: ConfigEntry, receiver: AblSerialReceiver, phase_switch=None
+    ) -> None:
         super().__init__(entry, receiver, "iec_state")
+        self._phase_switch = phase_switch
+        self._frozen = False
+        self._frozen_value: str | None = None
+        if phase_switch is not None:
+            phase_switch.add_listener(self._handle_phase_switch_update)
 
     @property
     def native_value(self) -> str | None:
+        if self._frozen:
+            return self._frozen_value
         value = self._receiver.registers.get(0x002E)
         return IEC_STATES.get(value & 0xFF) if value is not None else None
+
+    @callback
+    def _handle_phase_switch_update(self) -> None:
+        """Freeze only this sensor's displayed IEC state during phase switching."""
+        if self._phase_switch.is_switching:
+            if not self._frozen:
+                value = self._receiver.registers.get(0x002E)
+                self._frozen_value = (
+                    IEC_STATES.get(value & 0xFF) if value is not None else None
+                )
+                self._frozen = True
+        else:
+            self._frozen = False
+            self._frozen_value = None
+        self.async_write_ha_state()
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
