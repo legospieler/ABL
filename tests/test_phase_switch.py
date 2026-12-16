@@ -190,11 +190,8 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
         ("switch", "turn_off", "switch.relay"),
     ]
     controller.async_set_enabled.assert_awaited_once_with(False)
-    # The select is refreshed after rollback and continues to show feedback,
-    # which remains at the original single-phase state.
     assert select_updates == ["1"]
     assert manager.current_phase == "1"
-
 
 
 def test_each_wallbox_has_an_independent_phase_manager(monkeypatch):
@@ -247,9 +244,7 @@ def test_phase_select_is_created_and_identified_per_config_entry():
     """The select platform binds its manager and unique ID to one wallbox entry."""
     from pathlib import Path
 
-    source_path = (
-        Path(__file__).parents[1] / "custom_components" / "abl" / "select.py"
-    )
+    source_path = Path(__file__).parents[1] / "custom_components" / "abl" / "select.py"
     source = source_path.read_text(encoding="utf-8")
 
     assert "hass.data[DOMAIN][entry.entry_id]" in source
