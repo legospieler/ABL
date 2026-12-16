@@ -130,7 +130,10 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
         ("sleep", 5, ""),
         ("switch", "turn_on", "switch.relay"),
     ]
-    assert receiver.async_set_outlet_enabled.await_args_list == [call(False), call(True)]
+    assert receiver.async_set_outlet_enabled.await_args_list == [
+        call(False),
+        call(True),
+    ]
     assert manager.current_phase == "3"
 
 
@@ -189,7 +192,10 @@ async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monke
         ("switch", "turn_on", "switch.relay"),
         ("switch", "turn_off", "switch.relay"),
     ]
-    assert receiver.async_set_outlet_enabled.await_args_list == [call(False), call(True)]
+    assert receiver.async_set_outlet_enabled.await_args_list == [
+        call(False),
+        call(True),
+    ]
     assert select_updates == ["1"]
     assert manager.current_phase == "1"
 
