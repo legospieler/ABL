@@ -496,9 +496,7 @@ class AblSerialReceiver:
             reader, writer = self._reader, self._writer
             if self.status != "connected" or reader is None or writer is None:
                 raise OSError("ABL serial connection is not available")
-            if not await self._read_register_block_unlocked(
-                reader, writer, 0x002E, 5
-            ):
+            if not await self._read_register_block_unlocked(reader, writer, 0x002E, 5):
                 return None
             return decode_outlet_enabled(self.registers)
 
