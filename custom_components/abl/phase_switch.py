@@ -148,7 +148,7 @@ class AblPhaseSwitchManager:
                         FEEDBACK_TIMEOUT_SECONDS,
                     )
                     await self._restore_switch(original.state)
-                    # The select reads the feedback sensor, so refresh it after rollback.
+                    # Refresh the select from the feedback sensor after rollback.
                     self._notify_listeners()
                     raise HomeAssistantError(
                         f"No phase feedback within {FEEDBACK_TIMEOUT_SECONDS} seconds"
