@@ -85,7 +85,7 @@ class AblOptionsFlow(config_entries.OptionsFlow):
     """Configure the external phase relay and its independent feedback mapping."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self.config_entry = config_entry
+        super().__init__(config_entry)
 
     async def async_step_init(
         self, user_input: dict[str, str | bool] | None = None
