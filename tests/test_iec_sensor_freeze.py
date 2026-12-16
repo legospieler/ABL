@@ -1,4 +1,4 @@
-"""Direct regression tests for the IEC sensor freeze during phase switching."""
+""""Direct regression tests for the IEC sensor freeze during phase switching."""
 
 import importlib
 import sys
@@ -11,6 +11,11 @@ def _install_home_assistant_sensor_stubs():
     ha = sys.modules.setdefault("homeassistant", ModuleType("homeassistant"))
     if not hasattr(ha, "__path__"):
         ha.__path__ = []
+
+    core = sys.modules.setdefault("homeassistant.core", ModuleType("homeassistant.core"))
+    core.HomeAssistant = object
+    core.callback = lambda function: function
+    ha.core = core
 
     components = sys.modules.setdefault(
         "homeassistant.components", ModuleType("homeassistant.components")
@@ -161,3 +166,4 @@ def test_iec_sensor_without_phase_manager_remains_fully_live():
     assert iec.native_value == "C"
     receiver.update_status(0x2EA1)
     assert iec.native_value == "A"
+"
