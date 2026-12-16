@@ -31,7 +31,7 @@ def _install_home_assistant_sensor_stubs():
             self.write_count = 0
 
         def async_write_ha_state(self):
-            self.write_count += 1
+            self.write_count = getattr(self, "write_count", 0) + 1
 
     class SensorDeviceClass:
         CURRENT = "current"
