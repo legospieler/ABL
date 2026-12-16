@@ -401,8 +401,7 @@ def test_options_flow_uses_home_assistant_managed_config_entry() -> None:
     factory = next(
         node
         for node in config_flow.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "async_get_options_flow"
+        if isinstance(node, ast.FunctionDef) and node.name == "async_get_options_flow"
     )
 
     # HA 2026.12's OptionsFlow has no config-entry constructor argument.
