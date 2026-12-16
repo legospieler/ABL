@@ -149,7 +149,8 @@ class AblPhaseSwitchManager:
                     outlet_disable_attempted = True
                     if not await self.receiver.async_set_outlet_enabled(False):
                         raise HomeAssistantError(
-                            "ABL did not acknowledge the physical outlet " "disable command"
+                            "ABL did not acknowledge the physical "
+                            "outlet disable command"
                         )
                     # A write acknowledgement is not proof that the wallbox has
                     # entered E0. Read status register 0x002E until E0 is reported.
