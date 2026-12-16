@@ -326,6 +326,30 @@ async def test_receiver_physically_disables_outlet_with_ack() -> None:
 
 
 @pytest.mark.asyncio
+async def test_receiver_can_restore_outlet_before_status_poll_updates() -> None:
+    """An acknowledged disable permits re-enable even while status cache is stale."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.registers[0x002E] = 0x2EC2
+    receiver.status = "connected"
+    writer = FakeWriter()
+    receiver._reader, receiver._writer = (
+        FakeReader(b">011000050001E9\r\n"),
+        writer,
+    )
+
+    assert await receiver.async_set_outlet_enabled(False) is True
+    # The polled status still says C2, but the disable command was acknowledged.
+    assert receiver.registers[0x002E] == 0x2EC2
+
+    receiver._reader = FakeReader(b">011000050001E9\r\n")
+    assert await receiver.async_set_outlet_enabled(True) is True
+    assert writer.writes == [
+        build_write_outlet_state_request(False),
+        build_write_outlet_state_request(True),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_receiver_does_not_enable_from_unsupported_state() -> None:
     """A1 is only requested from the documented E0 or E2 states."""
     receiver = AblSerialReceiver("/dev/null", 38400)

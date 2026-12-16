@@ -101,9 +101,9 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
         services = Services()
         loop = asyncio.get_running_loop()
 
-    controller = SimpleNamespace(
-        enabled=True,
-        async_set_enabled=AsyncMock(),
+    receiver = SimpleNamespace(
+        registers={0x002E: 0x2EA1},
+        async_set_outlet_enabled=AsyncMock(return_value=True),
     )
     monkeypatch.setattr(
         "abl.phase_switch.async_track_state_change_event",
@@ -116,7 +116,7 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
     monkeypatch.setattr("abl.phase_switch.asyncio.sleep", fake_sleep)
     manager = AblPhaseSwitchManager(
         Hass(),
-        controller,
+        receiver,
         "switch.relay",
         "binary_sensor.feedback",
         False,
@@ -130,12 +130,15 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
         ("sleep", 5, ""),
         ("switch", "turn_on", "switch.relay"),
     ]
-    assert controller.async_set_enabled.await_args_list == [call(False), call(True)]
+    assert receiver.async_set_outlet_enabled.await_args_list == [
+        call(False),
+        call(True),
+    ]
     assert manager.current_phase == "3"
 
 
 @pytest.mark.asyncio
-async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
+async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monkeypatch):
     state = {"relay": "off", "feedback": "off"}
     calls = []
 
@@ -152,9 +155,9 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
         services = Services()
         loop = asyncio.get_running_loop()
 
-    controller = SimpleNamespace(
-        enabled=True,
-        async_set_enabled=AsyncMock(),
+    receiver = SimpleNamespace(
+        registers={0x002E: 0x2EA1},
+        async_set_outlet_enabled=AsyncMock(return_value=True),
     )
     monkeypatch.setattr(
         "abl.phase_switch.async_track_state_change_event",
@@ -167,7 +170,7 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
     monkeypatch.setattr("abl.phase_switch.asyncio.sleep", no_wait)
     manager = AblPhaseSwitchManager(
         Hass(),
-        controller,
+        receiver,
         "switch.relay",
         "binary_sensor.feedback",
         False,
@@ -189,9 +192,66 @@ async def test_timeout_restores_relay_and_keeps_abl_disabled(monkeypatch):
         ("switch", "turn_on", "switch.relay"),
         ("switch", "turn_off", "switch.relay"),
     ]
-    controller.async_set_enabled.assert_awaited_once_with(False)
+    assert receiver.async_set_outlet_enabled.await_args_list == [
+        call(False),
+        call(True),
+    ]
     assert select_updates == ["1"]
     assert manager.current_phase == "1"
+
+
+@pytest.mark.asyncio
+async def test_phase_change_keeps_originally_disabled_abl_outlet_off(monkeypatch):
+    state = {"relay": "off", "feedback": "off"}
+
+    class States:
+        def get(self, entity_id):
+            return SimpleNamespace(state=state[entity_id.split(".")[1]])
+
+    manager_ref = {}
+
+    class Services:
+        async def async_call(self, domain, service, data, blocking):
+            state["relay"] = "on" if service == "turn_on" else "off"
+            state["feedback"] = state["relay"]
+            manager_ref["manager"]._feedback_changed(
+                SimpleNamespace(
+                    data={"new_state": SimpleNamespace(state=state["feedback"])}
+                )
+            )
+
+    class Hass:
+        states = States()
+        services = Services()
+        loop = asyncio.get_running_loop()
+
+    receiver = SimpleNamespace(
+        registers={0x002E: 0x2EE0},
+        async_set_outlet_enabled=AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "abl.phase_switch.async_track_state_change_event",
+        lambda *_: lambda: None,
+    )
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr("abl.phase_switch.asyncio.sleep", no_wait)
+    manager = AblPhaseSwitchManager(
+        Hass(),
+        receiver,
+        "switch.relay",
+        "binary_sensor.feedback",
+        False,
+        False,
+    )
+    manager_ref["manager"] = manager
+
+    await manager.async_set_phase("3")
+
+    receiver.async_set_outlet_enabled.assert_not_awaited()
+    assert manager.current_phase == "3"
 
 
 def test_each_wallbox_has_an_independent_phase_manager(monkeypatch):
@@ -216,7 +276,7 @@ def test_each_wallbox_has_an_independent_phase_manager(monkeypatch):
     )
     garage = AblPhaseSwitchManager(
         Hass(),
-        SimpleNamespace(enabled=True),
+        SimpleNamespace(registers={0x002E: 0x2EA1}),
         "switch.garage_phase",
         "binary_sensor.garage_phase",
         False,
@@ -224,7 +284,7 @@ def test_each_wallbox_has_an_independent_phase_manager(monkeypatch):
     )
     carport = AblPhaseSwitchManager(
         Hass(),
-        SimpleNamespace(enabled=True),
+        SimpleNamespace(registers={0x002E: 0x2EA1}),
         "switch.carport_phase",
         "binary_sensor.carport_phase",
         False,

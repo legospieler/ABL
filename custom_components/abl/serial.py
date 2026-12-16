@@ -278,6 +278,9 @@ class AblSerialReceiver:
         self.registers: dict[int, int] = {}
         self.last_poll: str | None = None
         self.current_setpoint: int | None = None
+        # Track acknowledged outlet commands separately from polled status, which
+        # may remain stale until the next register poll completes.
+        self._outlet_commanded_enabled: bool | None = None
         self._reader: Any | None = None
         self._writer: Any | None = None
         self._io_lock = asyncio.Lock()
@@ -310,6 +313,8 @@ class AblSerialReceiver:
     def _set_status(self, status: str, error: str | None = None) -> None:
         self.status = status
         self.last_error = error
+        if status != "connected":
+            self._outlet_commanded_enabled = None
         self._notify()
 
     async def async_run(self) -> None:
@@ -493,13 +498,25 @@ class AblSerialReceiver:
         async with self._io_lock:
             current_state = self.registers.get(0x002E)
             state_code = current_state & 0xFF if current_state is not None else None
-            if enabled and state_code in (0xA1, 0xB1, 0xB2, 0xC2, 0xC3, 0xC4):
+            if (
+                enabled
+                and state_code in (0xA1, 0xB1, 0xB2, 0xC2, 0xC3, 0xC4)
+                and self._outlet_commanded_enabled is not False
+            ):
                 return True
-            if enabled and state_code not in (0xE0, 0xE2):
+            if (
+                enabled
+                and state_code not in (0xE0, 0xE2)
+                and self._outlet_commanded_enabled is not False
+            ):
                 raise ValueError(
                     "Cannot enable the outlet unless its current ABL state is E0 or E2"
                 )
-            if not enabled and state_code == 0xE0:
+            if (
+                not enabled
+                and state_code == 0xE0
+                and self._outlet_commanded_enabled is not True
+            ):
                 return True
 
             reader, writer = self._reader, self._writer
@@ -557,6 +574,7 @@ class AblSerialReceiver:
                             self.last_frame_hex,
                         )
                         continue
+                    self._outlet_commanded_enabled = enabled
                     self.last_valid_response = datetime.now(UTC).isoformat()
                     self._notify()
                     return True

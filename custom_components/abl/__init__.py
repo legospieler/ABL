@@ -90,7 +90,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if opts.get("phase_switch_entity") and opts.get("phase_feedback_entity"):
         phase_switch = AblPhaseSwitchManager(
             hass,
-            controller,
+            receiver,
             opts["phase_switch_entity"],
             opts["phase_feedback_entity"],
             opts.get("phase_switch_inverted", False),
