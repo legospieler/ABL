@@ -62,6 +62,15 @@ def _install_home_assistant_sensor_stubs():
         "homeassistant.helpers", ModuleType("homeassistant.helpers")
     )
     helpers.__path__ = []
+    event = ModuleType("homeassistant.helpers.event")
+    event.async_track_state_change_event = lambda *_args: lambda: None
+    sys.modules["homeassistant.helpers.event"] = event
+    helpers.event = event
+
+    exceptions = ModuleType("homeassistant.exceptions")
+    exceptions.HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+    sys.modules["homeassistant.exceptions"] = exceptions
+    ha.exceptions = exceptions
     entity = ModuleType("homeassistant.helpers.entity")
 
     class DeviceInfo(dict):
