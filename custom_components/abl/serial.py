@@ -490,6 +490,18 @@ class AblSerialReceiver:
                     self._notify()
                     return True
 
+    async def async_refresh_outlet_state(self) -> bool | None:
+        """Read register 0x002E from the wallbox and return its outlet state."""
+        async with self._io_lock:
+            reader, writer = self._reader, self._writer
+            if self.status != "connected" or reader is None or writer is None:
+                raise OSError("ABL serial connection is not available")
+            if not await self._read_register_block_unlocked(
+                reader, writer, 0x002E, 5
+            ):
+                return None
+            return decode_outlet_enabled(self.registers)
+
     async def async_set_outlet_enabled(self, enabled: bool) -> bool:
         """Physically enable or disable the ABL outlet through register 0x0005."""
         if not isinstance(enabled, bool):
