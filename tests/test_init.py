@@ -22,8 +22,8 @@ class FakeEventBus:
         callbacks.append(callback)
 
         def unsubscribe():
-            if callback in callbacks:
-                callbacks.remove(callback)
+            # Match Home Assistant's listener remover: a second removal raises.
+            callbacks.remove(callback)
             if not callbacks:
                 self.listeners.pop(event_type, None)
 
@@ -377,3 +377,53 @@ def test_config_flow_uses_home_assistant_entrypoint_name() -> None:
     ]
 
     assert [node.name for node in flow_classes] == ["ConfigFlow"]
+
+
+def test_options_flow_initializes_read_only_config_entry_via_base_class() -> None:
+    """OptionsFlow must pass its entry to the HA base-class constructor."""
+    import ast
+    from pathlib import Path
+
+    source_path = (
+        Path(__file__).parents[1] / "custom_components" / "abl" / "config_flow.py"
+    )
+    module = ast.parse(source_path.read_text(encoding="utf-8"))
+    options_flow = next(
+        node
+        for node in module.body
+        if isinstance(node, ast.ClassDef) and node.name == "AblOptionsFlow"
+    )
+    constructor = next(
+        node
+        for node in options_flow.body
+        if isinstance(node, ast.FunctionDef) and node.name == "__init__"
+    )
+
+    base_initialization = [
+        node
+        for node in ast.walk(constructor)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "__init__"
+        and isinstance(node.func.value, ast.Call)
+        and isinstance(node.func.value.func, ast.Name)
+        and node.func.value.func.id == "super"
+    ]
+    config_entry_assignments = [
+        node
+        for node in ast.walk(constructor)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Attribute)
+            and isinstance(target.value, ast.Name)
+            and target.value.id == "self"
+            and target.attr == "config_entry"
+            for target in node.targets
+        )
+    ]
+
+    assert len(base_initialization) == 1
+    assert len(base_initialization[0].args) == 1
+    assert isinstance(base_initialization[0].args[0], ast.Name)
+    assert base_initialization[0].args[0].id == "config_entry"
+    assert not config_entry_assignments
