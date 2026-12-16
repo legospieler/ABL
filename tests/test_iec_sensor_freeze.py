@@ -15,6 +15,7 @@ def _install_home_assistant_sensor_stubs():
     core = sys.modules.setdefault(
         "homeassistant.core", ModuleType("homeassistant.core")
     )
+    core.Event = object
     core.HomeAssistant = object
     core.callback = lambda function: function
     ha.core = core
@@ -51,6 +52,7 @@ def _install_home_assistant_sensor_stubs():
     ha.config_entries = config_entries
 
     const = ModuleType("homeassistant.const")
+    const.Platform = Enum("Platform", "SENSOR BINARY_SENSOR NUMBER SWITCH SELECT")
     const.UnitOfElectricCurrent = SimpleNamespace(AMPERE="A")
     const.UnitOfPower = SimpleNamespace(KILO_WATT="kW")
     sys.modules["homeassistant.const"] = const
