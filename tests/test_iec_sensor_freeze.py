@@ -177,3 +177,34 @@ def test_iec_sensor_without_phase_manager_remains_fully_live():
     assert iec.native_value == "C"
     receiver.update_status(0x2EA1)
     assert iec.native_value == "A"
+
+
+
+def test_current_and_total_power_sensors_use_zero_for_unknown_values():
+    """Unknown measurement registers are represented as 0 A and 0 kW."""
+    receiver = FakeReceiver(0x2EC2)
+    entry = SimpleNamespace(entry_id="test-wallbox", title="Test wallbox")
+
+    hardware_max = sensor.AblHardwareMaxCurrentSensor(entry, receiver)
+    phase_currents = [
+        sensor.AblPhaseCurrentSensor(entry, receiver, phase)
+        for phase in (1, 2, 3)
+    ]
+    total_power = sensor.AblTotalChargingPowerSensor(entry, receiver)
+
+    assert hardware_max.native_value == 0
+    assert [current.native_value for current in phase_currents] == [0.0, 0.0, 0.0]
+    assert total_power.native_value == 0.0
+
+    receiver.registers.update(
+        {
+            0x000F: 0x0F3F,
+            0x0030: 6,
+            0x0031: 7,
+            0x0032: 8,
+        }
+    )
+
+    assert hardware_max.native_value == 16
+    assert [current.native_value for current in phase_currents] == [0.6, 0.7, 0.8]
+    assert total_power.native_value == 0.483
