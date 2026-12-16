@@ -179,7 +179,6 @@ def test_iec_sensor_without_phase_manager_remains_fully_live():
     assert iec.native_value == "A"
 
 
-
 def test_current_and_total_power_sensors_use_zero_for_unknown_values():
     """Unknown measurement registers are represented as 0 A and 0 kW."""
     receiver = FakeReceiver(0x2EC2)
