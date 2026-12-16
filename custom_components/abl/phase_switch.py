@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 DISABLE_SETTLE_SECONDS = 5
 FEEDBACK_TIMEOUT_SECONDS = 5
+OUTLET_DISABLE_TIMEOUT_SECONDS = 5
+OUTLET_STATUS_POLL_INTERVAL = 0.2
 
 
 def phase_from_state(state: str | None, inverted: bool) -> str | None:
@@ -96,6 +98,33 @@ class AblPhaseSwitchManager:
         for listener in tuple(self.listeners):
             listener()
 
+    async def _wait_for_outlet_disabled(self) -> None:
+        """Require a fresh E0 status from the wallbox within five seconds."""
+        deadline = asyncio.get_running_loop().time() + OUTLET_DISABLE_TIMEOUT_SECONDS
+        while True:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                break
+            try:
+                outlet_enabled = await asyncio.wait_for(
+                    self.receiver.async_refresh_outlet_state(),
+                    timeout=remaining,
+                )
+            except TimeoutError:
+                break
+            if outlet_enabled is False:
+                return
+            await asyncio.sleep(
+                min(
+                    OUTLET_STATUS_POLL_INTERVAL,
+                    max(0, deadline - asyncio.get_running_loop().time()),
+                )
+            )
+        raise HomeAssistantError(
+            "ABL did not report outlet state E0 within "
+            f"{OUTLET_DISABLE_TIMEOUT_SECONDS} seconds"
+        )
+
     async def async_set_phase(self, phase: str) -> None:
         """Disable the physical ABL outlet, switch, verify, then restore its state."""
         if phase not in ("1", "3"):
@@ -120,10 +149,14 @@ class AblPhaseSwitchManager:
                     outlet_disable_attempted = True
                     if not await self.receiver.async_set_outlet_enabled(False):
                         raise HomeAssistantError(
-                            "ABL did not confirm the physical outlet disable command"
+                            "ABL did not acknowledge the physical "
+                            "outlet disable command"
                         )
+                    # A write acknowledgement is not proof that the wallbox has
+                    # entered E0. Read status register 0x002E until E0 is reported.
+                    await self._wait_for_outlet_disabled()
 
-                # The physical outlet is disabled before the external relay moves.
+                # Start the additional five-second settling delay only after E0.
                 await asyncio.sleep(DISABLE_SETTLE_SECONDS)
                 desired_switch_state = state_for_phase(phase, self.switch_inverted)
                 self._waiter = self.hass.loop.create_future()

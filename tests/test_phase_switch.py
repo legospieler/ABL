@@ -101,9 +101,16 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
         services = Services()
         loop = asyncio.get_running_loop()
 
+    async def refresh_status():
+        value = next(status_values)
+        calls.append(("status", value, ""))
+        return value
+
+    status_values = iter((True, False))
     receiver = SimpleNamespace(
         registers={0x002E: 0x2EA1},
         async_set_outlet_enabled=AsyncMock(return_value=True),
+        async_refresh_outlet_state=AsyncMock(side_effect=refresh_status),
     )
     monkeypatch.setattr(
         "abl.phase_switch.async_track_state_change_event",
@@ -127,6 +134,9 @@ async def test_phase_change_waits_five_seconds_and_confirms_before_enable(
     await manager.async_set_phase("3")
 
     assert calls == [
+        ("status", True, ""),
+        ("sleep", 0.2, ""),
+        ("status", False, ""),
         ("sleep", 5, ""),
         ("switch", "turn_on", "switch.relay"),
     ]
@@ -158,6 +168,7 @@ async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monke
     receiver = SimpleNamespace(
         registers={0x002E: 0x2EA1},
         async_set_outlet_enabled=AsyncMock(return_value=True),
+        async_refresh_outlet_state=AsyncMock(return_value=False),
     )
     monkeypatch.setattr(
         "abl.phase_switch.async_track_state_change_event",
@@ -178,6 +189,11 @@ async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monke
     )
     select_updates = []
     manager.add_listener(lambda: select_updates.append(manager.current_phase))
+
+    async def outlet_already_confirmed():
+        return None
+
+    monkeypatch.setattr(manager, "_wait_for_outlet_disabled", outlet_already_confirmed)
     monkeypatch.setattr(
         "abl.phase_switch.asyncio.wait_for",
         AsyncMock(side_effect=TimeoutError),
@@ -198,6 +214,64 @@ async def test_timeout_restores_relay_and_reenables_originally_enabled_abl(monke
     ]
     assert select_updates == ["1"]
     assert manager.current_phase == "1"
+
+
+@pytest.mark.asyncio
+async def test_no_phase_switch_without_fresh_e0_confirmation(monkeypatch):
+    state = {"relay": "off", "feedback": "off"}
+    calls = []
+
+    class States:
+        def get(self, entity_id):
+            return SimpleNamespace(state=state[entity_id.split(".")[1]])
+
+    class Services:
+        async def async_call(self, domain, service, data, blocking):
+            calls.append((domain, service, data["entity_id"]))
+
+    class Hass:
+        states = States()
+        services = Services()
+        loop = asyncio.get_running_loop()
+
+    receiver = SimpleNamespace(
+        registers={0x002E: 0x2EA1},
+        async_set_outlet_enabled=AsyncMock(return_value=True),
+        async_refresh_outlet_state=AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "abl.phase_switch.async_track_state_change_event",
+        lambda *_: lambda: None,
+    )
+
+    async def status_never_reaches_e0(awaitable, timeout):
+        await awaitable
+        raise TimeoutError
+
+    monkeypatch.setattr(
+        "abl.phase_switch.asyncio.wait_for",
+        status_never_reaches_e0,
+    )
+    manager = AblPhaseSwitchManager(
+        Hass(),
+        receiver,
+        "switch.relay",
+        "binary_sensor.feedback",
+        False,
+        False,
+    )
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    with pytest.raises(HomeAssistantError, match="state E0"):
+        await manager.async_set_phase("3")
+
+    receiver.async_refresh_outlet_state.assert_awaited_once()
+    assert calls == []
+    assert receiver.async_set_outlet_enabled.await_args_list == [
+        call(False),
+        call(True),
+    ]
 
 
 @pytest.mark.asyncio

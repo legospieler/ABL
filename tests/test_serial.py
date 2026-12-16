@@ -100,6 +100,29 @@ def test_decode_rejects_wrong_count_and_lrc() -> None:
         )
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status_register", "expected"),
+    [(0x2EE0, False), (0x2EA1, True), (0x2EC2, True)],
+)
+async def test_refresh_outlet_state_reads_fresh_status_register(
+    status_register: int, expected: bool
+) -> None:
+    """The phase interlock uses a fresh 0x002E response, not the cached value."""
+    receiver = AblSerialReceiver("/dev/null", 38400)
+    receiver.status = "connected"
+    receiver.registers[0x002E] = 0x2EA1
+    writer = FakeWriter()
+    receiver._reader = FakeReader(
+        make_response(1, [status_register, 0x810A, 0x0064, 0x0064, 0x0640])
+    )
+    receiver._writer = writer
+
+    assert await receiver.async_refresh_outlet_state() is expected
+    assert receiver.registers[0x002E] == status_register
+    assert writer.writes == [build_read_holding_registers_request(0x002E, 5)]
+
+
 def test_parser_handles_fragmented_and_concatenated_frames() -> None:
     parser = ModbusAsciiParser()
     frame = make_response(1, [0x2EC3, 0x810A])
