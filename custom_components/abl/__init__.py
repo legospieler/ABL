@@ -25,14 +25,29 @@ def _schedule_receiver_start(
         receiver.start(hass.async_create_task)
         return lambda: None
 
+    listener_active = True
+
     async def _handle_homeassistant_started(_event: object) -> None:
         """Start the bus in Home Assistant's event loop."""
+        nonlocal listener_active
+        # async_listen_once removes itself before invoking this callback. Mark
+        # it inactive so later unload/cleanup does not unsubscribe it twice.
+        listener_active = False
         receiver.start(hass.async_create_task)
 
-    return hass.bus.async_listen_once(
+    unsubscribe = hass.bus.async_listen_once(
         EVENT_HOMEASSISTANT_STARTED,
         _handle_homeassistant_started,
     )
+
+    def cancel_listener() -> None:
+        """Unsubscribe only while the one-shot listener is still registered."""
+        nonlocal listener_active
+        if listener_active:
+            listener_active = False
+            unsubscribe()
+
+    return cancel_listener
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
