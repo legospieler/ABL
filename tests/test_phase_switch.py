@@ -1,4 +1,4 @@
-"""Tests for ABL external phase-switch mappings and sequencing."""
+"""Tests for ABL external phase-switch mappings, sequencing, and lifecycle."""
 
 # isort: skip_file
 
