@@ -231,8 +231,8 @@ class AblHardwareMaxCurrentSensor(AblBaseSensor):
         super().__init__(entry, receiver, "hardware_max_current")
 
     @property
-    def native_value(self) -> int | None:
-        return decode_hardware_max_current(self._receiver.registers)
+    def native_value(self) -> int:
+        return decode_hardware_max_current(self._receiver.registers) or 0
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
@@ -266,8 +266,9 @@ class AblPhaseCurrentSensor(AblBaseSensor):
         self._attr_icon = "mdi:current-ac"
 
     @property
-    def native_value(self) -> int | None:
-        return decode_phase_current(self._receiver.registers, self._phase)
+    def native_value(self) -> float:
+        value = decode_phase_current(self._receiver.registers, self._phase)
+        return value if value is not None else 0.0
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
@@ -291,8 +292,9 @@ class AblTotalChargingPowerSensor(AblBaseSensor):
         super().__init__(entry, receiver, "total_charging_power")
 
     @property
-    def native_value(self) -> float | None:
-        return decode_total_charging_power_kw(self._receiver.registers)
+    def native_value(self) -> float:
+        value = decode_total_charging_power_kw(self._receiver.registers)
+        return value if value is not None else 0.0
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
